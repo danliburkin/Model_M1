@@ -2,9 +2,10 @@
 """
 Pull options OHLCV history from Polygon.
 
-Checks MAX(date) per underlying and pulls only the gap when data is recent.
-Full 2024-09-15 window is used on first run or when last bar is >30 days old.
-Contract-level resume via backfill_progress still applies to full pulls.
+Per-contract gap fill: skip contracts already caught up in options_daily,
+request only [max_date+1, end] (or full 2024-09-15 window if no rows).
+403/empty responses leave the gap for the next run. Same-day 403 retries
+once through the previous NYSE session.
 """
 
 from __future__ import annotations
@@ -26,7 +27,6 @@ load_dotenv(ROOT / ".env")
 import settings
 from src.pull import (
     BACKFILL_FULL_START,
-    backfill_range_for_ticker,
     fetch_fred_series,
     fetch_market_indices,
     fetch_ndx_members,
@@ -34,7 +34,9 @@ from src.pull import (
     get_db,
     last_trading_day,
     list_contracts_for_backfill,
+    option_gap_range,
     polygon_get,
+    same_day_agg_retry_end,
     store_market,
     store_options,
     store_stocks,
@@ -42,6 +44,27 @@ from src.pull import (
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
 log = logging.getLogger("backfill")
+
+
+def _agg_url(contract_ticker: str, start, end) -> str:
+    return (
+        f"{settings.POLYGON_BASE}/v2/aggs/ticker/{contract_ticker}/range/1/day/"
+        f"{start.isoformat()}/{end.isoformat()}"
+    )
+
+
+def _fetch_contract_aggs(ct: str, start, end, con):
+    """GET daily aggs; on same-day 403, retry once through the prior session."""
+    params = {"adjusted": "true", "sort": "asc", "limit": 50000}
+    r = polygon_get(_agg_url(ct, start, end), params, log_con=con)
+    if r.status_code != 403:
+        return r, end
+    retry_end = same_day_agg_retry_end(end)
+    if retry_end is None or retry_end < start:
+        return r, end
+    log.warning("%s 403 through %s; retrying through %s", ct, end, retry_end)
+    r = polygon_get(_agg_url(ct, start, retry_end), params, log_con=con)
+    return r, retry_end
 
 
 def main() -> None:
@@ -55,10 +78,6 @@ def main() -> None:
 
     for i, ticker in enumerate(tickers):
         log.info("Ticker %d/%d: %s", i + 1, len(tickers), ticker)
-        start, reason = backfill_range_for_ticker(con, ticker, end, full_start=full_start)
-        log.info("ticker %s: pulling %s to today (%s)", ticker, start.isoformat(), reason)
-        if start > end:
-            continue
 
         try:
             contracts = list_contracts_for_backfill(ticker, as_of)
@@ -68,25 +87,24 @@ def main() -> None:
 
         for c in contracts:
             ct = c["ticker"]
-            if start == full_start:
-                done = con.execute(
-                    "SELECT last_date FROM backfill_progress WHERE ticker = ? AND contract_ticker = ?",
-                    [ticker, ct],
-                ).fetchone()
-                if done and done[0] and done[0] >= end:
-                    continue
-
-            url = (
-                f"{settings.POLYGON_BASE}/v2/aggs/ticker/{ct}/range/1/day/"
-                f"{start.isoformat()}/{end.isoformat()}"
+            gap = option_gap_range(
+                con, ct, end, full_start=full_start, expiry=c.get("expiration_date")
             )
-            r = polygon_get(url, {"adjusted": "true", "sort": "asc", "limit": 50000}, log_con=con)
+            if gap is None:
+                log.info("  %s: skip", ct)
+                continue
+
+            start, gap_end = gap
+            kind = "full" if start == full_start else "gap"
+            log.info("  %s: %s %s..%s", ct, kind, start, gap_end)
+
+            r, fetched_end = _fetch_contract_aggs(ct, start, gap_end, con)
             if not r.ok:
                 log.warning("Failed %s: %s", ct, r.status_code)
                 continue
 
             rows = []
-            for bar in r.json().get("results", []):
+            for bar in r.json().get("results", []) or []:
                 ts = datetime.fromtimestamp(bar["t"] / 1000, tz=timezone.utc).date()
                 rows.append(
                     {
@@ -105,13 +123,17 @@ def main() -> None:
                         "transactions": int(bar.get("n", 0)),
                     }
                 )
+            if not rows:
+                log.warning("  %s: 0 bars, leaving gap", ct)
+                continue
+
             store_options(con, rows)
             con.execute(
                 """
                 INSERT OR REPLACE INTO backfill_progress (ticker, contract_ticker, last_date)
                 VALUES (?, ?, ?)
                 """,
-                [ticker, ct, end],
+                [ticker, ct, fetched_end],
             )
             log.info("  %s: %d bars", ct, len(rows))
 

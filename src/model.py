@@ -217,10 +217,20 @@ def train_iv_baseline(X: pd.DataFrame, y: np.ndarray, dates: np.ndarray) -> tupl
     return (float(np.mean(aucs)) if aucs else 0.5, iv_lr)
 
 
-def prune_features(model: lgb.LGBMClassifier, X: pd.DataFrame, vix_series: pd.Series) -> list[str]:
+def prune_features(
+    model: lgb.LGBMClassifier,
+    X: pd.DataFrame,
+    vix_series: pd.Series,
+    dates: np.ndarray | pd.Series | None = None,
+) -> list[str]:
     """Regime-conditional SHAP pruning."""
     explainer = shap.TreeExplainer(model)
-    vix_aligned = vix_series.reindex(X.index).ffill()
+    lookup_index = pd.to_datetime(pd.Index(dates if dates is not None else X.index))
+    vix = vix_series.copy()
+    vix.index = pd.to_datetime(vix.index)
+    vix = vix[~vix.index.duplicated(keep="last")]
+    vix_aligned = pd.Series(lookup_index.map(vix), index=X.index).astype(float)
+    vix_aligned = vix_aligned.ffill().bfill()
     terciles = vix_aligned.quantile([0.33, 0.67])
 
     kept = []
@@ -293,7 +303,7 @@ def train(date: Optional[str] = None) -> dict[str, Any]:
 
     vix = con.execute("SELECT date, vix FROM market_daily ORDER BY date").fetchdf()
     vix.index = pd.to_datetime(vix["date"])
-    kept = prune_features(model_b, X_b, vix["vix"])
+    kept = prune_features(model_b, X_b, vix["vix"], dates=df["date"])
     importances = dict(zip(settings.STAGE_B_FEATURES, model_b.feature_importances_))
     top_features = sorted(importances, key=importances.get, reverse=True)[:5]
 

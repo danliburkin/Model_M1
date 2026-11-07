@@ -193,6 +193,14 @@ def fetch_ndx_members(force: bool = False) -> list[str]:
             if tickers:
                 break
     if not tickers:
+        if settings.NDX_CACHE_PATH.exists():
+            cached = json.loads(settings.NDX_CACHE_PATH.read_text())
+            log.warning(
+                "Wikipedia NDX parse failed; using cached %d tickers from %s",
+                len(cached),
+                settings.NDX_CACHE_PATH,
+            )
+            return cached
         raise RuntimeError("Could not parse NDX-100 tickers from Wikipedia")
 
     settings.NDX_CACHE_PATH.write_text(json.dumps(sorted(set(tickers))))
@@ -358,6 +366,65 @@ def fetch_options_chain(ticker: str, as_of: str) -> list[dict]:
 BACKFILL_FULL_START = date(2024, 9, 15)
 BACKFILL_RECENT_DAYS = 5
 BACKFILL_STALE_DAYS = 30
+
+
+def _as_date(value: date | datetime | str | None) -> date | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
+
+
+def option_gap_range(
+    con: duckdb.DuckDBPyConnection,
+    contract_ticker: str,
+    end: date,
+    *,
+    full_start: date | None = None,
+    expiry: date | datetime | str | None = None,
+) -> tuple[date, date] | None:
+    """Return the Polygon date range still needed for one option contract.
+
+    Skip when ``MAX(date)`` already covers ``end`` (or expiry). Do not rewind
+    to ``full_start`` just because the last bar is old — illiquid days are not
+    treated as holes. No rows means a full-window pull.
+    """
+    full_start = full_start or BACKFILL_FULL_START
+    cap_end = end
+    exp = _as_date(expiry)
+    if exp is not None:
+        cap_end = min(cap_end, exp)
+    if cap_end < full_start:
+        return None
+
+    row = con.execute(
+        "SELECT MIN(date), MAX(date) FROM options_daily WHERE ticker = ?",
+        [contract_ticker],
+    ).fetchone()
+    max_date = _as_date(row[1] if row else None)
+
+    if max_date is None:
+        return full_start, cap_end
+    if max_date >= cap_end:
+        return None
+    start = max_date + timedelta(days=1)
+    if start > cap_end:
+        return None
+    return start, cap_end
+
+
+def same_day_agg_retry_end(requested_end: date, today: date | None = None) -> date | None:
+    """Previous NYSE session when a same-day options agg is likely 403."""
+    today = today or date.today()
+    if requested_end != today:
+        return None
+    prev = last_trading_day(today - timedelta(days=1))
+    if prev < requested_end:
+        return prev
+    return None
 
 
 def backfill_range_for_ticker(
