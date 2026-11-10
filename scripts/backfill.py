@@ -2,10 +2,10 @@
 """
 Pull options OHLCV history from Polygon.
 
-Per-contract gap fill: skip contracts already caught up in options_daily,
-request only [max_date+1, end] (or full 2024-09-15 window if no rows).
-403/empty responses leave the gap for the next run. Same-day 403 retries
-once through the previous NYSE session.
+Per-contract gap fill from NYSE sessions minus stored bars minus confirmed-empty
+days. Skip the Polygon chain list when every known contract has no missing
+sessions. 403 leaves the gap; 200 with no bar records options_empty_days.
+Same-day 403 retries once through the previous NYSE session.
 """
 
 from __future__ import annotations
@@ -36,10 +36,12 @@ from src.pull import (
     list_contracts_for_backfill,
     option_gap_range,
     polygon_get,
+    record_empty_sessions,
     same_day_agg_retry_end,
     store_market,
     store_options,
     store_stocks,
+    underlying_needs_fetch,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
@@ -78,6 +80,9 @@ def main() -> None:
 
     for i, ticker in enumerate(tickers):
         log.info("Ticker %d/%d: %s", i + 1, len(tickers), ticker)
+        if not underlying_needs_fetch(con, ticker, end, full_start=full_start):
+            log.info("ticker %s: skip (no missing sessions)", ticker)
+            continue
 
         try:
             contracts = list_contracts_for_backfill(ticker, as_of)
@@ -123,8 +128,10 @@ def main() -> None:
                         "transactions": int(bar.get("n", 0)),
                     }
                 )
+            bar_dates = {row["date"] for row in rows}
+            record_empty_sessions(con, ct, start, fetched_end, bar_dates)
             if not rows:
-                log.warning("  %s: 0 bars, leaving gap", ct)
+                log.info("  %s: 0 bars, marked empty %s..%s", ct, start, fetched_end)
                 continue
 
             store_options(con, rows)

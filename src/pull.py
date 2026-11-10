@@ -106,6 +106,15 @@ def get_db() -> duckdb.DuckDBPyConnection:
         con.execute(
             "ALTER TABLE features_daily ADD COLUMN IF NOT EXISTS iv_minus_ewma_rv DOUBLE"
         )
+        con.execute(
+            """
+            CREATE TABLE IF NOT EXISTS options_empty_days (
+                ticker VARCHAR NOT NULL,
+                date   DATE    NOT NULL,
+                PRIMARY KEY (ticker, date)
+            )
+            """
+        )
         _SCHEMA_APPLIED = True
     return con
 
@@ -378,6 +387,22 @@ def _as_date(value: date | datetime | str | None) -> date | None:
     return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
 
 
+def xnys_sessions(start: date, end: date) -> list[date]:
+    """Inclusive NYSE sessions between start and end."""
+    if start > end:
+        return []
+    idx = NYSE.sessions_in_range(start.isoformat(), end.isoformat())
+    return [pd.Timestamp(ts).date() for ts in idx]
+
+
+def _table_exists(con: duckdb.DuckDBPyConnection, name: str) -> bool:
+    row = con.execute(
+        "SELECT 1 FROM information_schema.tables WHERE table_name = ?",
+        [name],
+    ).fetchone()
+    return row is not None
+
+
 def option_gap_range(
     con: duckdb.DuckDBPyConnection,
     contract_ticker: str,
@@ -386,34 +411,92 @@ def option_gap_range(
     full_start: date | None = None,
     expiry: date | datetime | str | None = None,
 ) -> tuple[date, date] | None:
-    """Return the Polygon date range still needed for one option contract.
+    """Return min/max NYSE sessions still missing for one option contract.
 
-    Skip when ``MAX(date)`` already covers ``end`` (or expiry). Do not rewind
-    to ``full_start`` just because the last bar is old — illiquid days are not
-    treated as holes. No rows means a full-window pull.
+    Missing = expected sessions minus stored bars minus confirmed-empty days.
+    Expected window starts at full_start if the contract has no bars, otherwise
+    at the first stored date (interior holes and forward gaps, not pre-history).
     """
     full_start = full_start or BACKFILL_FULL_START
     cap_end = end
     exp = _as_date(expiry)
     if exp is not None:
-        cap_end = min(cap_end, exp)
+        cap_end = min(cap_end, exp - timedelta(days=1))
     if cap_end < full_start:
         return None
 
-    row = con.execute(
-        "SELECT MIN(date), MAX(date) FROM options_daily WHERE ticker = ?",
+    stored_rows = con.execute(
+        "SELECT date FROM options_daily WHERE ticker = ?",
         [contract_ticker],
-    ).fetchone()
-    max_date = _as_date(row[1] if row else None)
+    ).fetchall()
+    stored = {_as_date(r[0]) for r in stored_rows if _as_date(r[0]) is not None}
 
-    if max_date is None:
-        return full_start, cap_end
-    if max_date >= cap_end:
+    empty: set[date] = set()
+    if _table_exists(con, "options_empty_days"):
+        empty_rows = con.execute(
+            "SELECT date FROM options_empty_days WHERE ticker = ?",
+            [contract_ticker],
+        ).fetchall()
+        empty = {_as_date(r[0]) for r in empty_rows if _as_date(r[0]) is not None}
+
+    first_stored = min(stored) if stored else None
+    window_start = full_start if first_stored is None else max(full_start, first_stored)
+    if window_start > cap_end:
         return None
-    start = max_date + timedelta(days=1)
-    if start > cap_end:
+
+    expected = xnys_sessions(window_start, cap_end)
+    missing = [d for d in expected if d not in stored and d not in empty]
+    if not missing:
         return None
-    return start, cap_end
+    return missing[0], missing[-1]
+
+
+def record_empty_sessions(
+    con: duckdb.DuckDBPyConnection,
+    contract_ticker: str,
+    range_start: date,
+    range_end: date,
+    bar_dates: set[date],
+) -> None:
+    """Mark NYSE sessions in a successful agg range that had no bar."""
+    if not _table_exists(con, "options_empty_days"):
+        return
+    rows = [
+        [contract_ticker, d]
+        for d in xnys_sessions(range_start, range_end)
+        if d not in bar_dates
+    ]
+    if not rows:
+        return
+    con.executemany(
+        "INSERT OR REPLACE INTO options_empty_days (ticker, date) VALUES (?, ?)",
+        rows,
+    )
+
+
+def underlying_needs_fetch(
+    con: duckdb.DuckDBPyConnection,
+    underlying: str,
+    end: date,
+    *,
+    full_start: date | None = None,
+) -> bool:
+    """True if the chain must be listed: no rows, or any stored contract has a gap."""
+    contracts = con.execute(
+        """
+        SELECT ticker, MAX(expiry)
+        FROM options_daily
+        WHERE underlying = ?
+        GROUP BY ticker
+        """,
+        [underlying],
+    ).fetchall()
+    if not contracts:
+        return True
+    for ct, expiry in contracts:
+        if option_gap_range(con, ct, end, full_start=full_start, expiry=expiry) is not None:
+            return True
+    return False
 
 
 def same_day_agg_retry_end(requested_end: date, today: date | None = None) -> date | None:

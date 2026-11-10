@@ -89,6 +89,12 @@ CREATE TABLE IF NOT EXISTS backfill_progress (
     PRIMARY KEY (ticker, contract_ticker)
 );
 
+CREATE TABLE IF NOT EXISTS options_empty_days (
+    ticker          VARCHAR     NOT NULL,
+    date            DATE        NOT NULL,
+    PRIMARY KEY (ticker, date)
+);
+
 CREATE TABLE IF NOT EXISTS pull_log (
     pulled_at       TIMESTAMP   NOT NULL,
     url             VARCHAR     NOT NULL,
