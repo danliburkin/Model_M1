@@ -702,15 +702,19 @@ dev = [
 ]
 ```
 
-Do not add any dependency without asking. Thirteen is enough.
+Do not add any dependency without asking. Pre-approved: fastapi, uvicorn, httpx.
 
 ---
 
 ## Hard constraints — never violate
 
-1. **No async code.** Synchronous only. Silent failures in async are production killers.
+1. **Async is allowed** where code waits on I/O that can overlap: many HTTP calls,
+   LLM/agent calls, a server handling requests. Not for CPU work (BSM, training).
+   Every task is awaited or has its error logged; develop with PYTHONASYNCIODEBUG=1.
 2. **No ORM.** Raw DuckDB SQL only. Schema is in `schema.sql`, the single source of truth.
-3. **No web framework.** No Flask, FastAPI, Streamlit. Output is files.
+3. **Web framework allowed; default FastAPI.** Any component may expose an API.
+   Bind to 127.0.0.1 unless the endpoint has authentication.
+   One writing process per DuckDB file; long-running services read a copy.
 4. **No broker integration.** No order submission. No position tracking.
 5. **No real-time data.** EOD only. This is a nightly batch system.
 6. **All thresholds in `settings.py` only.** No magic numbers in source files.
@@ -724,9 +728,9 @@ Do not add any dependency without asking. Thirteen is enough.
 ## What this is not
 
 No backtesting framework. No broker integration. No portfolio construction.
-No position sizing. No risk management. No real-time data. No web UI.
-No cloud deployment. No database server. No authentication.
-No microservices. No async. No ORM. No magic.
+No position sizing. No risk management. No real-time data.
+No cloud deployment. No database server.
+No microservices. No ORM. No magic.
 
 It is a nightly script that reads data, runs a model, and writes a markdown file.
 
