@@ -140,3 +140,39 @@ def test_publish_commits_only_the_stats_file_and_skips_unchanged(tmp_path, monke
     before = git(local, "rev-parse", "HEAD")
     publisher.publish()
     assert git(local, "rev-parse", "HEAD") == before
+
+
+def test_main_reads_only_publishes_once_and_refuses_unsynced(tmp_path, monkeypatch):
+    origin, local = init_pair(tmp_path)
+    (local / "data").mkdir()
+    db_path = tmp_path / "db.duckdb"
+    connect = duckdb.connect
+    con = connect(str(db_path))
+    con.execute("CREATE TABLE t (x INTEGER); INSERT INTO t VALUES (1)")
+    con.close()
+    modes = []
+
+    def recording_connect(path, **kwargs):
+        modes.append(kwargs)
+        return connect(path, **kwargs)
+
+    monkeypatch.setattr(duckdb, "connect", recording_connect)
+    monkeypatch.setattr(settings, "DB_PATH", db_path)
+    monkeypatch.setattr(publisher, "ROOT", local)
+    monkeypatch.setattr(publisher, "STATS_PATH", local / "data" / "db_statistics.md")
+
+    publisher.main()
+    publisher.main()
+    assert git(origin, "log", "--format=%s").count("Publish database statistics") == 1
+    assert modes == [{"read_only": True}] * 2
+
+    # changed data: without the guard, this run would commit and push the WIP
+    con = connect(str(db_path))
+    con.execute("INSERT INTO t VALUES (2)")
+    con.close()
+    (local / "WIP.txt").write_text("wip\n")
+    git(local, "add", "WIP.txt")
+    git(local, "commit", "-m", "WIP")
+    with pytest.raises(SystemExit, match="main differs"):
+        publisher.main()
+    assert "WIP" not in git(origin, "log", "--oneline")
