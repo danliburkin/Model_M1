@@ -58,14 +58,6 @@ def format_bytes(size: int) -> str:
     return f"{size / 2**20:,.1f} MB ({size:,} bytes)"
 
 
-def format_names(value: object) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, (list, tuple)):
-        return ", ".join(str(part) for part in value)
-    return str(value)
-
-
 def git(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
         ["git", *args],
@@ -104,31 +96,38 @@ def catalog_rows(
     return [(str(row[0]), str(row[1])) for row in rows]
 
 
-def columns_for(
-    con: duckdb.DuckDBPyConnection, schema: str, table: str
-) -> list[tuple[str, str, bool]]:
+def columns_by_relation(
+    con: duckdb.DuckDBPyConnection,
+) -> dict[tuple[str, str], list[tuple[str, str, bool]]]:
     rows = con.execute(
         """
-        SELECT column_name, data_type, is_nullable
+        SELECT schema_name, table_name, column_name, data_type, is_nullable
         FROM duckdb_columns()
-        WHERE schema_name = ? AND table_name = ?
-        ORDER BY column_index
-        """,
-        [schema, table],
+        ORDER BY schema_name, table_name, column_index
+        """
     ).fetchall()
-    return [(str(row[0]), str(row[1]), bool(row[2])) for row in rows]
+    found: dict[tuple[str, str], list[tuple[str, str, bool]]] = {}
+    for schema, table, name, data_type, nullable in rows:
+        found.setdefault((str(schema), str(table)), []).append(
+            (str(name), str(data_type), bool(nullable))
+        )
+    return found
 
 
 def counts_for(
-    con: duckdb.DuckDBPyConnection, schema: str, table: str, columns: list[str]
+    con: duckdb.DuckDBPyConnection,
+    schema: str,
+    table: str,
+    columns: list[tuple[str, str, bool]],
 ) -> tuple[int, list[int]]:
+    """Row count, plus null counts. NOT NULL columns are 0 and are not read."""
+    nullable = [name for name, _, is_nullable in columns if is_nullable]
     pieces = ["COUNT(*)"]
-    pieces.extend(f"COUNT(*) - COUNT({quote_ident(column)})" for column in columns)
+    pieces.extend(f"COUNT(*) - COUNT({quote_ident(name)})" for name in nullable)
     relation = f"{quote_ident(schema)}.{quote_ident(table)}"
     row = con.execute(f"SELECT {', '.join(pieces)} FROM {relation}").fetchone()
-    if row is None:
-        raise RuntimeError(f"Count returned no row for {schema}.{table}")
-    return int(row[0]), [int(value) for value in row[1:]]
+    nulls = {name: int(value) for name, value in zip(nullable, row[1:])}
+    return int(row[0]), [nulls.get(name, 0) for name, _, _ in columns]
 
 
 def primary_keys(con: duckdb.DuckDBPyConnection) -> dict[tuple[str, str], str]:
@@ -139,12 +138,11 @@ def primary_keys(con: duckdb.DuckDBPyConnection) -> dict[tuple[str, str], str]:
         WHERE constraint_type = 'PRIMARY KEY'
         """
     ).fetchall()
-    found: dict[tuple[str, str], list[str]] = {}
-    for schema, table, names in rows:
-        label = format_names(names)
-        if label:
-            found.setdefault((str(schema), str(table)), []).append(label)
-    return {key: "; ".join(labels) for key, labels in found.items()}
+    return {
+        (str(schema), str(table)): ", ".join(str(name) for name in names)
+        for schema, table, names in rows
+        if names
+    }
 
 
 def indexes(con: duckdb.DuckDBPyConnection) -> dict[tuple[str, str], list[str]]:
@@ -173,13 +171,12 @@ def build_report(con: duckdb.DuckDBPyConnection) -> str:
     objects = sorted([*tables, *views], key=lambda item: (item[0], item[1]))
     keys = primary_keys(con)
     index_map = indexes(con)
+    column_map = columns_by_relation(con)
 
     described: list[Relation] = []
     for schema, name, kind in objects:
-        columns = columns_for(con, schema, name)
-        row_count, null_counts = counts_for(
-            con, schema, name, [column[0] for column in columns]
-        )
+        columns = column_map.get((schema, name), [])
+        row_count, null_counts = counts_for(con, schema, name, columns)
         described.append(
             Relation(
                 schema=schema,
