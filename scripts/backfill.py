@@ -6,13 +6,20 @@ Per-contract gap fill from NYSE sessions minus stored bars minus confirmed-empty
 days. Skip the Polygon chain list when every known contract has no missing
 sessions. 403 leaves the gap; 200 with no bar records options_empty_days.
 Same-day 403 retries once through the previous NYSE session.
+
+Five API workers share the 5-calls-per-minute cap. One database thread commits
+each response before it takes the next one.
 """
 
 from __future__ import annotations
 
 import logging
+import queue
 import sys
-from datetime import datetime, timezone
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -47,6 +54,81 @@ from src.pull import (
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
 log = logging.getLogger("backfill")
 
+API_WORKERS = 5
+
+
+def format_progress(names_checked: int, names_total: int, ok: int, failed: int) -> str:
+    """Names checked, plus Polygon calls that succeeded or failed."""
+    pct = 0 if names_total == 0 else (100 * names_checked) // names_total
+    return f"names {names_checked}/{names_total} ({pct}%), calls ok {ok}, failed {failed}"
+
+
+@dataclass
+class WriteJob:
+    logs: list[tuple] = field(default_factory=list)
+    store: bool = False
+    underlying: str = ""
+    contract: str = ""
+    rows: list[dict] = field(default_factory=list)
+    range_start: date | None = None
+    range_end: date | None = None
+    bar_dates: set[date] = field(default_factory=set)
+
+
+@dataclass
+class FetchResult:
+    ok: bool
+    contract: str
+    status: int | None
+    rows: list[dict]
+    fetched_end: date | None
+    job: WriteJob | None
+    error: str | None = None
+
+
+def writer_loop(jobs: queue.Queue, apply) -> None:
+    """Apply each queued response fully before taking the next one."""
+    while True:
+        job = jobs.get()
+        try:
+            if job is None:
+                return
+            apply(job)
+        finally:
+            jobs.task_done()
+
+
+def commit_response(con, job: WriteJob) -> None:
+    """Commit one API response: bars, empty sessions, progress, and call log."""
+    con.execute("BEGIN TRANSACTION")
+    try:
+        if job.store:
+            record_empty_sessions(
+                con, job.contract, job.range_start, job.range_end, job.bar_dates
+            )
+            if job.rows:
+                store_options(con, job.rows)
+                con.execute(
+                    """
+                    INSERT OR REPLACE INTO backfill_progress
+                        (ticker, contract_ticker, last_date)
+                    VALUES (?, ?, ?)
+                    """,
+                    [job.underlying, job.contract, job.range_end],
+                )
+        for pulled_at, url, status_code, elapsed_ms in job.logs:
+            con.execute(
+                "INSERT INTO pull_log VALUES (?, ?, ?, ?)",
+                [pulled_at, url, status_code, elapsed_ms],
+            )
+        con.execute("COMMIT")
+    except Exception:
+        try:
+            con.execute("ROLLBACK")
+        except Exception:
+            log.debug("rollback failed", exc_info=True)
+        raise
+
 
 def _agg_url(contract_ticker: str, start, end) -> str:
     return (
@@ -55,95 +137,110 @@ def _agg_url(contract_ticker: str, start, end) -> str:
     )
 
 
-def _fetch_contract_aggs(ct: str, start, end, con):
+def _fetch_contract_aggs(ct: str, start, end, log_rows: list):
     """GET daily aggs; on same-day 403, retry once through the prior session."""
     params = {"adjusted": "true", "sort": "asc", "limit": 50000}
-    r = polygon_get(_agg_url(ct, start, end), params, log_con=con)
+    r = polygon_get(_agg_url(ct, start, end), params, log_rows=log_rows)
     if r.status_code != 403:
         return r, end
     retry_end = same_day_agg_retry_end(end)
     if retry_end is None or retry_end < start:
         return r, end
     log.warning("%s 403 through %s; retrying through %s", ct, end, retry_end)
-    r = polygon_get(_agg_url(ct, start, retry_end), params, log_con=con)
+    r = polygon_get(_agg_url(ct, start, retry_end), params, log_rows=log_rows)
     return r, retry_end
 
 
-def main() -> None:
-    end = last_trading_day()
-    full_start = BACKFILL_FULL_START
-    as_of = end.isoformat()
-    tickers = fetch_ndx_members()
-    con = get_db()
+def _bars_from_response(
+    response, contract_ticker: str, underlying: str, contract: dict
+) -> list[dict]:
+    rows = []
+    for bar in response.json().get("results", []) or []:
+        ts = datetime.fromtimestamp(bar["t"] / 1000, tz=timezone.utc).date()
+        rows.append(
+            {
+                "date": ts,
+                "ticker": contract_ticker,
+                "underlying": underlying,
+                "strike": float(contract["strike_price"]),
+                "expiry": contract["expiration_date"],
+                "contract_type": contract["contract_type"],
+                "open": bar.get("o"),
+                "high": bar.get("h"),
+                "low": bar.get("l"),
+                "close": bar.get("c"),
+                "volume": bar.get("v"),
+                "vwap": bar.get("vw"),
+                "transactions": int(bar.get("n", 0)),
+            }
+        )
+    return rows
 
-    log.info("Backfill %s to %s for %d tickers", full_start, end, len(tickers))
 
-    for i, ticker in enumerate(tickers):
-        log.info("Ticker %d/%d: %s", i + 1, len(tickers), ticker)
-        if not underlying_needs_fetch(con, ticker, end, full_start=full_start):
-            log.info("ticker %s: skip (no missing sessions)", ticker)
-            continue
+def _load_contract(underlying: str, contract: dict, start: date, gap_end: date) -> FetchResult:
+    """HTTP only. The caller queues the database write."""
+    ct = contract["ticker"]
+    logs: list[tuple] = []
+    try:
+        response, fetched_end = _fetch_contract_aggs(ct, start, gap_end, logs)
+    except Exception as exc:
+        job = WriteJob(logs=list(logs)) if logs else None
+        return FetchResult(False, ct, None, [], None, job, error=str(exc))
+    if not response.ok:
+        return FetchResult(
+            False,
+            ct,
+            response.status_code,
+            [],
+            fetched_end,
+            WriteJob(logs=list(logs)),
+        )
+    try:
+        rows = _bars_from_response(response, ct, underlying, contract)
+    except Exception as exc:
+        return FetchResult(
+            False,
+            ct,
+            response.status_code,
+            [],
+            fetched_end,
+            WriteJob(logs=list(logs)),
+            error=str(exc),
+        )
+    bar_dates = {row["date"] for row in rows}
+    return FetchResult(
+        True,
+        ct,
+        response.status_code,
+        rows,
+        fetched_end,
+        WriteJob(
+            logs=list(logs),
+            store=True,
+            underlying=underlying,
+            contract=ct,
+            rows=rows,
+            range_start=start,
+            range_end=fetched_end,
+            bar_dates=bar_dates,
+        ),
+    )
 
+
+def _serve_writes(jobs: queue.Queue, writer_con) -> None:
+    def apply(job: WriteJob) -> None:
         try:
-            contracts = list_contracts_for_backfill(ticker, as_of)
-        except Exception as exc:
-            log.error("Contract list failed for %s: %s", ticker, exc)
-            continue
+            commit_response(writer_con, job)
+        except Exception:
+            log.exception("DB write failed for %s", job.contract or "call log")
 
-        for c in contracts:
-            ct = c["ticker"]
-            gap = option_gap_range(
-                con, ct, end, full_start=full_start, expiry=c.get("expiration_date")
-            )
-            if gap is None:
-                log.info("  %s: skip", ct)
-                continue
+    try:
+        writer_loop(jobs, apply)
+    finally:
+        writer_con.close()
 
-            start, gap_end = gap
-            kind = "full" if start == full_start else "gap"
-            log.info("  %s: %s %s..%s", ct, kind, start, gap_end)
 
-            r, fetched_end = _fetch_contract_aggs(ct, start, gap_end, con)
-            if not r.ok:
-                log.warning("Failed %s: %s", ct, r.status_code)
-                continue
-
-            rows = []
-            for bar in r.json().get("results", []) or []:
-                ts = datetime.fromtimestamp(bar["t"] / 1000, tz=timezone.utc).date()
-                rows.append(
-                    {
-                        "date": ts,
-                        "ticker": ct,
-                        "underlying": ticker,
-                        "strike": float(c["strike_price"]),
-                        "expiry": c["expiration_date"],
-                        "contract_type": c["contract_type"],
-                        "open": bar.get("o"),
-                        "high": bar.get("h"),
-                        "low": bar.get("l"),
-                        "close": bar.get("c"),
-                        "volume": bar.get("v"),
-                        "vwap": bar.get("vw"),
-                        "transactions": int(bar.get("n", 0)),
-                    }
-                )
-            bar_dates = {row["date"] for row in rows}
-            record_empty_sessions(con, ct, start, fetched_end, bar_dates)
-            if not rows:
-                log.info("  %s: 0 bars, marked empty %s..%s", ct, start, fetched_end)
-                continue
-
-            store_options(con, rows)
-            con.execute(
-                """
-                INSERT OR REPLACE INTO backfill_progress (ticker, contract_ticker, last_date)
-                VALUES (?, ?, ?)
-                """,
-                [ticker, ct, fetched_end],
-            )
-            log.info("  %s: %d bars", ct, len(rows))
-
+def _pull_underlying_and_market(con, tickers, full_start, end) -> None:
     log.info("Pulling stock OHLCV for %d tickers", len(tickers))
     stocks = fetch_stock_ohlcv(
         tickers + [settings.UNIVERSE_TICKER], full_start.isoformat(), end.isoformat()
@@ -160,12 +257,145 @@ def main() -> None:
         frow = fred[fred["date"] == mrow["date"]] if not fred.empty else pd.DataFrame()
         row = {"date": d, "vix": mrow.get("vix"), "vix3m": mrow.get("vix3m")}
         if not frow.empty:
-            for c in ("hy_oas", "t_bill_3m"):
-                if c in frow.columns:
-                    row[c] = frow.iloc[0][c]
+            for col in ("hy_oas", "t_bill_3m"):
+                if col in frow.columns:
+                    row[col] = frow.iloc[0][col]
         store_market(con, row)
 
-    con.close()
+
+def main() -> None:
+    end = last_trading_day()
+    full_start = BACKFILL_FULL_START
+    as_of = end.isoformat()
+    tickers = fetch_ndx_members()
+    con = get_db()
+    names_total = len(tickers)
+    names_checked = 0
+    calls_ok = 0
+    calls_failed = 0
+
+    def report() -> None:
+        log.info("%s", format_progress(names_checked, names_total, calls_ok, calls_failed))
+
+    log.info("Backfill %s to %s for %d tickers", full_start, end, names_total)
+    report()
+
+    jobs: queue.Queue = queue.Queue()
+    writer_con = con.cursor()
+    writer = threading.Thread(
+        target=_serve_writes,
+        args=(jobs, writer_con),
+        name="backfill-db",
+        daemon=False,
+    )
+    writer.start()
+    try:
+        with ThreadPoolExecutor(max_workers=API_WORKERS) as executor:
+            pending: dict[int, object] = {}
+
+            def submit_list(index: int):
+                if index not in pending:
+                    pending[index] = executor.submit(
+                        list_contracts_for_backfill, tickers[index], as_of
+                    )
+
+            for i, ticker in enumerate(tickers):
+                log.info("Ticker %d/%d: %s", i + 1, names_total, ticker)
+                if i not in pending and not underlying_needs_fetch(
+                    con, ticker, end, full_start=full_start
+                ):
+                    log.info("ticker %s: skip (no missing sessions)", ticker)
+                    names_checked += 1
+                    report()
+                    continue
+
+                for j in range(i + 1, names_total):
+                    if j in pending:
+                        break
+                    if underlying_needs_fetch(con, tickers[j], end, full_start=full_start):
+                        submit_list(j)
+                        break
+
+                fut = pending.pop(i, None)
+                if fut is None:
+                    fut = executor.submit(list_contracts_for_backfill, ticker, as_of)
+                try:
+                    listed = fut.result()
+                except Exception as exc:
+                    log.error("Contract list failed for %s: %s", ticker, exc)
+                    calls_failed += 1
+                    names_checked += 1
+                    report()
+                    continue
+
+                if listed.logs:
+                    jobs.put(WriteJob(logs=list(listed.logs)))
+                if listed.called:
+                    if listed.ok:
+                        calls_ok += 1
+                    else:
+                        log.error(
+                            "Contract list failed for %s: %s", ticker, listed.status_code
+                        )
+                        calls_failed += 1
+                    report()
+                if listed.called and not listed.ok:
+                    names_checked += 1
+                    report()
+                    continue
+
+                fetch_futs = []
+                for contract in listed.contracts:
+                    ct = contract["ticker"]
+                    gap = option_gap_range(
+                        con,
+                        ct,
+                        end,
+                        full_start=full_start,
+                        expiry=contract.get("expiration_date"),
+                    )
+                    if gap is None:
+                        log.info("  %s: skip", ct)
+                        continue
+                    start, gap_end = gap
+                    kind = "full" if start == full_start else "gap"
+                    log.info("  %s: %s %s..%s", ct, kind, start, gap_end)
+                    fetch_futs.append(
+                        executor.submit(_load_contract, ticker, contract, start, gap_end)
+                    )
+
+                for done in as_completed(fetch_futs):
+                    result = done.result()
+                    if result.job is not None:
+                        jobs.put(result.job)
+                    if result.ok:
+                        calls_ok += 1
+                        if result.rows:
+                            log.info("  %s: %d bars", result.contract, len(result.rows))
+                        else:
+                            log.info(
+                                "  %s: 0 bars, marked empty %s..%s",
+                                result.contract,
+                                result.job.range_start if result.job else "",
+                                result.fetched_end,
+                            )
+                    else:
+                        calls_failed += 1
+                        if result.error:
+                            log.warning("Failed %s: %s", result.contract, result.error)
+                        else:
+                            log.warning("Failed %s: %s", result.contract, result.status)
+                    report()
+
+                names_checked += 1
+                report()
+
+        jobs.join()
+        _pull_underlying_and_market(con, tickers, full_start, end)
+    finally:
+        jobs.put(None)
+        writer.join()
+        con.close()
     log.info("Backfill complete")
 
 

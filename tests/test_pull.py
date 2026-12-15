@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 from datetime import date
 from unittest.mock import MagicMock, patch
@@ -27,6 +28,47 @@ def test_rate_limiter_enforces_window():
     limiter.wait()
     elapsed = time.monotonic() - t0
     assert elapsed >= 0.9
+
+
+def test_rate_limiter_lets_a_burst_proceed_together():
+    limiter = PolygonRateLimiter(max_calls=2, window=5.0)
+    barrier = threading.Barrier(2)
+    errors = []
+
+    def go():
+        try:
+            limiter.wait()
+            barrier.wait(timeout=1)
+        except Exception as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=go) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+
+
+def test_rate_limiter_threads_respect_window():
+    limiter = PolygonRateLimiter(max_calls=2, window=0.4)
+    starts = []
+    lock = threading.Lock()
+
+    def go():
+        limiter.wait()
+        with lock:
+            starts.append(time.monotonic())
+
+    threads = [threading.Thread(target=go) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    starts.sort()
+    assert len(starts) == 4
+    assert len([stamp for stamp in starts if stamp - starts[0] < 0.2]) <= 2
+    assert starts[2] - starts[0] >= 0.3
 
 
 def test_fetch_ndx_members_uses_cache(tmp_path, monkeypatch):

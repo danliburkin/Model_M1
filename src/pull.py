@@ -18,11 +18,12 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from collections import deque
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, NamedTuple, Optional
 from urllib.parse import urlencode
 
 import duckdb
@@ -59,23 +60,31 @@ def _yf_end_exclusive(as_of: date) -> str:
 
 
 class PolygonRateLimiter:
-    """Token bucket: RATE_LIMIT_CALLS_PER_MIN calls per 60 seconds."""
+    """Token bucket: RATE_LIMIT_CALLS_PER_MIN calls per 60 seconds.
+
+    The quota check is serialized. The wait itself is not, so several threads
+    can hold the slots that are already free.
+    """
 
     def __init__(self, max_calls: int = settings.RATE_LIMIT_CALLS_PER_MIN, window: float = 60.0):
         self.max_calls = max_calls
         self.window = window
         self._timestamps: deque[float] = deque()
+        self._lock = threading.Lock()
 
     def wait(self) -> None:
-        now = time.monotonic()
-        while self._timestamps and now - self._timestamps[0] >= self.window:
-            self._timestamps.popleft()
-        if len(self._timestamps) >= self.max_calls:
-            sleep_for = self.window - (now - self._timestamps[0]) + 0.05
+        while True:
+            with self._lock:
+                now = time.monotonic()
+                while self._timestamps and now - self._timestamps[0] >= self.window:
+                    self._timestamps.popleft()
+                if len(self._timestamps) < self.max_calls:
+                    self._timestamps.append(now)
+                    return
+                sleep_for = self.window - (now - self._timestamps[0]) + 0.05
             if sleep_for > 0:
                 log.debug("Rate limiter sleeping %.2fs", sleep_for)
                 time.sleep(sleep_for)
-        self._timestamps.append(time.monotonic())
 
 
 _limiter = PolygonRateLimiter()
@@ -124,6 +133,7 @@ def polygon_get(
     params: Optional[dict] = None,
     max_retries: int = 4,
     log_con: Optional[duckdb.DuckDBPyConnection] = None,
+    log_rows: Optional[list] = None,
 ) -> requests.Response:
     """GET with token-bucket rate limit, logging, and exponential backoff on 429."""
     _require_keys()
@@ -155,11 +165,14 @@ def polygon_get(
         elapsed_ms = (time.monotonic() - t0) * 1000
         log.info("Polygon GET url=%s status=%s elapsed_ms=%.0f", safe_url, r.status_code, elapsed_ms)
 
+        log_entry = (datetime.now(), safe_url[:2000], r.status_code, elapsed_ms)
+        if log_rows is not None:
+            log_rows.append(log_entry)
         if log_con is not None:
             try:
                 log_con.execute(
                     "INSERT INTO pull_log VALUES (?, ?, ?, ?)",
-                    [datetime.now(), safe_url[:2000], r.status_code, elapsed_ms],
+                    list(log_entry),
                 )
             except Exception as exc:
                 log.debug("pull_log insert failed: %s", exc)
@@ -545,7 +558,15 @@ def backfill_range_for_ticker(
     return max_date + timedelta(days=1), f"incremental, last: {max_date}"
 
 
-def list_contracts_for_backfill(ticker: str, as_of: str) -> list[dict]:
+class ContractList(NamedTuple):
+    contracts: list[dict]
+    called: bool
+    ok: bool
+    status_code: int | None
+    logs: list[tuple]
+
+
+def list_contracts_for_backfill(ticker: str, as_of: str) -> ContractList:
     """List contract metadata for backfill scope."""
     as_of_date = datetime.strptime(as_of, "%Y-%m-%d").date()
     stock_row = yf.download(
@@ -555,9 +576,10 @@ def list_contracts_for_backfill(ticker: str, as_of: str) -> list[dict]:
         progress=False,
     )
     if stock_row.empty:
-        return []
+        return ContractList([], False, True, None, [])
     close = stock_row["Close"]
     stock_price = float(close.iloc[-1]) if hasattr(close.iloc[-1], "__float__") else float(close.iloc[-1].item())
+    logs: list[tuple] = []
     r = polygon_get(
         f"{settings.POLYGON_BASE}/v3/reference/options/contracts",
         {
@@ -568,9 +590,10 @@ def list_contracts_for_backfill(ticker: str, as_of: str) -> list[dict]:
             "expiration_date.gte": as_of,
             "limit": 1000,
         },
+        log_rows=logs,
     )
     if not r.ok:
-        return []
+        return ContractList([], True, False, r.status_code, logs)
     contracts = r.json().get("results", [])
     strikes = _nearest_strikes(stock_price, [c["strike_price"] for c in contracts], settings.STRIKES_EACH_SIDE)
     expiries = _select_expiries(
@@ -578,11 +601,12 @@ def list_contracts_for_backfill(ticker: str, as_of: str) -> list[dict]:
         as_of_date,
     )
     expiry_strs = {e.isoformat() for e in expiries}
-    return [
+    filtered = [
         c
         for c in contracts
         if c["strike_price"] in strikes and c["expiration_date"] in expiry_strs
     ]
+    return ContractList(filtered, True, True, r.status_code, logs)
 
 
 def fetch_market_indices(start: str, end: str) -> pd.DataFrame:
