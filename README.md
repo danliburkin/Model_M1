@@ -48,9 +48,9 @@ Before the daily script can do anything useful, you need ~2 years of options his
 python scripts/backfill.py 2>&1 | tee backfill.log
 ```
 
-It's resumable. Progress is tracked in the `backfill_progress` table, so you can kill it and pick up later.
+It's resumable. Each contract stores one checked date range in `backfill_progress`, so you can kill it and pick up later.
 
-**On the free Polygon tier, expect this to take roughly half a day.** The API doesn't offer bulk options pulls — each contract is a separate call, rate-limited to 5/min. We cap scope to ~42 contracts per stock (ATM ± 3 strikes, 3 expiries, calls + puts). See the comment block at the top of `src/pull.py` for the exact numbers from our pre-build test.
+**On the free Polygon tier, a full history is a long run.** The list call includes expired contracts across the window. For each past session the backfill keeps the strikes nearest that day's close and the soonest expiries inside 14–60 DTE, then requests each of those contracts once. Calls are limited to 5 per minute. With monthly expiries that is on the order of several hundred calls per name. The oldest day requested is the later of 2024-09-15 and about two years before the run, plus a few days of buffer.
 
 Greeks and snapshot endpoints also 403 on free tier. IV is inverted from OHLCV via Black-Scholes instead.
 

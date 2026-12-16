@@ -2,10 +2,11 @@
 """
 Pull options OHLCV history from Polygon.
 
-Per-contract gap fill from NYSE sessions minus stored bars minus confirmed-empty
-days. Skip the Polygon chain list when every known contract has no missing
-sessions. 403 leaves the gap; 200 with no bar records options_empty_days.
-Same-day 403 retries once through the previous NYSE session.
+Per-contract gap fill for the days a contract was 14–60 DTE. The chain list
+includes expired contracts across the window, then each session keeps the
+strikes nearest that day's close. A successful response records one checked
+range, not one row per empty day. 403 leaves the gap. Same-day 403 retries
+once through the previous NYSE session.
 
 Five API workers share the 5-calls-per-minute cap. One database thread commits
 each response before it takes the next one.
@@ -35,9 +36,11 @@ load_dotenv(ROOT / ".env")
 
 import settings
 from src.pull import (
-    BACKFILL_FULL_START,
+    backfill_window_start,
+    close_band,
     combine_market_quotes,
     contract_coverage,
+    contracts_for_history,
     coverage_has_gap,
     fetch_fred_series,
     fetch_market_indices,
@@ -48,14 +51,14 @@ from src.pull import (
     list_contracts_for_backfill,
     option_gap_from_dates,
     polygon_get,
-    record_empty_sessions,
+    record_checked_range,
     refresh_stock_history,
     same_day_agg_retry_end,
-    session_spots,
     store_market_quotes,
     store_options,
     underlying_needs_fetch,
     vix_pull_start,
+    window_closes,
     xnys_sessions,
 )
 
@@ -107,22 +110,20 @@ def writer_loop(jobs: queue.Queue, apply) -> None:
 
 
 def commit_response(con, job: WriteJob) -> None:
-    """Commit one API response: bars, empty sessions, progress, and call log."""
+    """Commit one API response: bars, the checked range, and the call log."""
     con.execute("BEGIN TRANSACTION")
     try:
         if job.store:
-            record_empty_sessions(
-                con, job.contract, job.range_start, job.range_end, job.bar_dates
-            )
             if job.rows:
                 store_options(con, job.rows)
-                con.execute(
-                    """
-                    INSERT OR REPLACE INTO backfill_progress
-                        (ticker, contract_ticker, last_date)
-                    VALUES (?, ?, ?)
-                    """,
-                    [job.underlying, job.contract, job.range_end],
+            if job.range_start is not None and job.range_end is not None:
+                record_checked_range(
+                    con,
+                    job.underlying,
+                    job.contract,
+                    job.range_start,
+                    job.range_end,
+                    job.bar_dates,
                 )
         for pulled_at, url, status_code, elapsed_ms in job.logs:
             con.execute(
@@ -271,9 +272,8 @@ def _pull_underlying_and_market(con, tickers, full_start, end, sessions) -> None
 
 def main() -> None:
     end = last_trading_day()
-    full_start = BACKFILL_FULL_START
+    full_start = backfill_window_start(end)
     sessions = xnys_sessions(full_start, end)
-    as_of = end.isoformat()
     tickers = fetch_ndx_members()
     con = get_db()
     names_total = len(tickers)
@@ -287,7 +287,6 @@ def main() -> None:
     log.info("Backfill %s to %s for %d tickers", full_start, end, names_total)
     report()
     _pull_underlying_and_market(con, tickers, full_start, end, sessions)
-    spots = session_spots(con, tickers, end)
 
     jobs: queue.Queue = queue.Queue()
     writer_con = con.cursor()
@@ -301,15 +300,25 @@ def main() -> None:
     try:
         with ThreadPoolExecutor(max_workers=API_WORKERS) as executor:
             pending: dict[int, object] = {}
+            pending_closes: dict[int, dict[date, float]] = {}
 
-            def submit_list(index: int):
-                if index not in pending:
-                    pending[index] = executor.submit(
-                        list_contracts_for_backfill,
-                        tickers[index],
-                        as_of,
-                        spots.get(tickers[index]),
-                    )
+            def submit_list(index: int) -> None:
+                if index in pending:
+                    return
+                closes = window_closes(con, tickers[index], full_start, end)
+                band = close_band(closes)
+                if band is None:
+                    return
+                pending_closes[index] = closes
+                low, high = band
+                pending[index] = executor.submit(
+                    list_contracts_for_backfill,
+                    tickers[index],
+                    full_start,
+                    end,
+                    low,
+                    high,
+                )
 
             for i, ticker in enumerate(tickers):
                 log.info("Ticker %d/%d: %s", i + 1, names_total, ticker)
@@ -332,9 +341,18 @@ def main() -> None:
                         break
 
                 fut = pending.pop(i, None)
+                closes = pending_closes.pop(i, None)
                 if fut is None:
+                    closes = window_closes(con, ticker, full_start, end)
+                    band = close_band(closes)
+                    if band is None:
+                        log.warning("No stock closes for %s; skipping the chain", ticker)
+                        names_checked += 1
+                        report()
+                        continue
+                    low, high = band
                     fut = executor.submit(
-                        list_contracts_for_backfill, ticker, as_of, spots.get(ticker)
+                        list_contracts_for_backfill, ticker, full_start, end, low, high
                     )
                 try:
                     listed = fut.result()
@@ -362,23 +380,26 @@ def main() -> None:
                     continue
 
                 fetch_futs = []
-                for contract in listed.contracts:
+                for contract in contracts_for_history(
+                    listed.contracts, closes or {}, full_start, end
+                ):
                     ct = contract["ticker"]
                     known = coverage.get(ct)
                     gap = option_gap_from_dates(
                         known.stored if known else set(),
-                        known.empty if known else set(),
                         end,
                         full_start=full_start,
                         expiry=contract.get("expiration_date"),
                         sessions=sessions,
+                        checked_from=known.checked_from if known else None,
+                        checked_to=known.checked_to if known else None,
+                        empty=known.empty if known else set(),
                     )
                     if gap is None:
                         log.info("  %s: skip", ct)
                         continue
                     start, gap_end = gap
-                    kind = "full" if start == full_start else "gap"
-                    log.info("  %s: %s %s..%s", ct, kind, start, gap_end)
+                    log.info("  %s: %s..%s", ct, start, gap_end)
                     fetch_futs.append(
                         executor.submit(_load_contract, ticker, contract, start, gap_end)
                     )
@@ -393,7 +414,7 @@ def main() -> None:
                             log.info("  %s: %d bars", result.contract, len(result.rows))
                         else:
                             log.info(
-                                "  %s: 0 bars, marked empty %s..%s",
+                                "  %s: 0 bars, checked %s..%s",
                                 result.contract,
                                 result.job.range_start if result.job else "",
                                 result.fetched_end,

@@ -95,5 +95,40 @@ def test_writer_commits_one_response_before_the_next(tmp_path, monkeypatch):
         "SELECT COUNT(*) FROM options_daily WHERE ticker = 'O:SECOND'"
     ).fetchone()[0]
     assert second == 1
+    progress = con.execute(
+        """
+        SELECT checked_from, checked_to, first_bar_date
+        FROM backfill_progress
+        WHERE contract_ticker = 'O:SECOND'
+        """
+    ).fetchone()
+    assert progress == (date(2024, 9, 16), date(2024, 9, 17), date(2024, 9, 16))
     writer_con.close()
+    con.close()
+
+
+def test_commit_response_records_a_checked_range_with_no_bars(tmp_path, monkeypatch):
+    import src.pull as pull
+    import settings
+
+    monkeypatch.setattr(settings, "DB_PATH", tmp_path / "db.duckdb")
+    monkeypatch.setattr(pull, "_SCHEMA_APPLIED", False)
+    con = pull.get_db()
+    commit_response(
+        con,
+        WriteJob(
+            store=True,
+            underlying="AAPL",
+            contract="O:NONE",
+            rows=[],
+            range_start=date(2024, 9, 16),
+            range_end=date(2024, 9, 17),
+            bar_dates=set(),
+        ),
+    )
+    assert con.execute("SELECT COUNT(*) FROM options_daily").fetchone()[0] == 0
+    row = con.execute(
+        "SELECT checked_from, checked_to, first_bar_date FROM backfill_progress"
+    ).fetchone()
+    assert row == (date(2024, 9, 16), date(2024, 9, 17), None)
     con.close()

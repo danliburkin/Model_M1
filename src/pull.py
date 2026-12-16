@@ -5,10 +5,10 @@ PRE-BUILD RATE LIMIT TEST (2026-05-24):
 - Bulk grouped endpoint (/v2/aggs/grouped/...): HTTP 403 on free tier — not available.
 - AAPL ATM window (strike 200-230, 14-60 DTE): 100+ contracts returned (limit hit).
 - Total AAPL contracts: 1000+ in one paginated call.
-- Conclusion: per-contract OHLCV pulls required. Scope capped at 42 contracts/stock
-  (7 strikes × 3 expiries × 2 types). Nightly estimate: ~43 Polygon calls × 100 stocks
-  ≈ 4300 calls ÷ 5/min ≈ 14 hours. Full 2-year backfill ≈ 4200 contract-range calls
-  ≈ 14 hours one-time (resumable via backfill_progress table).
+- Conclusion: per-contract OHLCV pulls required. One day uses the nearest
+  strikes and expiries. History lists expired contracts across the window,
+  then keeps the ones that were near the money on a past session.
+  Progress is one checked range per contract in backfill_progress.
 - Snapshot endpoints (Greeks/IV/OI): HTTP 403 on free tier — IV computed via BSM only.
 """
 
@@ -125,6 +125,7 @@ def get_db() -> duckdb.DuckDBPyConnection:
             )
             """
         )
+        ensure_contract_coverage(con)
         _SCHEMA_APPLIED = True
     return con
 
@@ -399,9 +400,13 @@ def fetch_options_chain(ticker: str, as_of: str) -> list[dict]:
 BACKFILL_FULL_START = date(2024, 9, 15)
 BACKFILL_RECENT_DAYS = 5
 BACKFILL_STALE_DAYS = 30
+FREE_TIER_HISTORY_YEARS = 2
+FREE_TIER_BUFFER_DAYS = 7
 FRED_NULL_LOOKBACK_SESSIONS = 10
 STOCK_OVERLAP_SESSIONS = 5
 CLOSE_REBASIS_TOLERANCE = 1e-4
+STRIKE_BAND_LOW = 0.85
+STRIKE_BAND_HIGH = 1.15
 
 
 def _as_date(value: date | datetime | str | None) -> date | None:
@@ -430,41 +435,195 @@ def _table_exists(con: duckdb.DuckDBPyConnection, name: str) -> bool:
     return row is not None
 
 
+def _collapse_empty_days(con: duckdb.DuckDBPyConnection) -> None:
+    """Turn a continuous per-day empty span into one checked range."""
+    if not _table_exists(con, "options_empty_days") or not _table_exists(con, "backfill_progress"):
+        return
+    con.execute(
+        """
+        DELETE FROM options_empty_days
+        WHERE EXISTS (
+            SELECT 1 FROM backfill_progress AS progress
+            WHERE progress.contract_ticker = options_empty_days.ticker
+              AND progress.checked_from IS NOT NULL
+              AND progress.checked_to IS NOT NULL
+              AND options_empty_days.date BETWEEN progress.checked_from AND progress.checked_to
+        )
+        """
+    )
+    if not _table_exists(con, "options_daily"):
+        return
+    bars: dict[str, set[date]] = {}
+    underlying: dict[str, str] = {}
+    for ticker, name, raw_date in con.execute(
+        "SELECT ticker, underlying, date FROM options_daily"
+    ).fetchall():
+        parsed = _as_date(raw_date)
+        if parsed is None:
+            continue
+        bars.setdefault(ticker, set()).add(parsed)
+        underlying[ticker] = name
+    covered: dict[str, set[date]] = {ticker: set(days) for ticker, days in bars.items()}
+    for ticker, raw_date in con.execute("SELECT ticker, date FROM options_empty_days").fetchall():
+        parsed = _as_date(raw_date)
+        if parsed is None:
+            continue
+        covered.setdefault(ticker, set()).add(parsed)
+    if not covered:
+        return
+    earliest = min(min(days) for days in covered.values())
+    latest = max(max(days) for days in covered.values())
+    calendar = set(xnys_sessions(earliest, latest))
+    finished: list[str] = []
+    for ticker, days in covered.items():
+        name = underlying.get(ticker)
+        if name is None or not days:
+            continue
+        start, stop = min(days), max(days)
+        expected = {day for day in calendar if start <= day <= stop}
+        if expected != days:
+            continue
+        firsts = bars.get(ticker) or set()
+        first_bar = min(firsts) if firsts else None
+        con.execute(
+            """
+            INSERT INTO backfill_progress (
+                ticker, contract_ticker, last_date, checked_from, checked_to, first_bar_date
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (ticker, contract_ticker) DO UPDATE SET
+                checked_from = CASE
+                    WHEN backfill_progress.checked_from IS NULL THEN EXCLUDED.checked_from
+                    ELSE LEAST(backfill_progress.checked_from, EXCLUDED.checked_from)
+                END,
+                checked_to = CASE
+                    WHEN backfill_progress.checked_to IS NULL THEN EXCLUDED.checked_to
+                    ELSE GREATEST(backfill_progress.checked_to, EXCLUDED.checked_to)
+                END,
+                last_date = EXCLUDED.last_date,
+                first_bar_date = CASE
+                    WHEN backfill_progress.first_bar_date IS NULL THEN EXCLUDED.first_bar_date
+                    WHEN EXCLUDED.first_bar_date IS NULL THEN backfill_progress.first_bar_date
+                    ELSE LEAST(backfill_progress.first_bar_date, EXCLUDED.first_bar_date)
+                END
+            """,
+            [name, ticker, stop, start, stop, first_bar],
+        )
+        finished.append(ticker)
+    if finished:
+        con.executemany(
+            "DELETE FROM options_empty_days WHERE ticker = ?",
+            [[ticker] for ticker in finished],
+        )
+
+
+def ensure_contract_coverage(con: duckdb.DuckDBPyConnection) -> None:
+    """Add the checked-range columns and fold legacy empty days into them."""
+    if not _table_exists(con, "backfill_progress"):
+        return
+    for column in ("checked_from", "checked_to", "first_bar_date"):
+        con.execute(f"ALTER TABLE backfill_progress ADD COLUMN IF NOT EXISTS {column} DATE")
+    if not _table_exists(con, "options_empty_days"):
+        return
+    pending = con.execute("SELECT COUNT(*) FROM options_empty_days").fetchone()
+    if pending is None or pending[0] == 0:
+        return
+    _collapse_empty_days(con)
+
+
+def backfill_window_start(end: date, full_start: date | None = None) -> date:
+    """Later of the fixed start and the free tier's oldest reachable day.
+
+    The free tier keeps about two years. A few extra days stay inside that
+    limit as the oldest day moves forward.
+    """
+    full_start = full_start or BACKFILL_FULL_START
+    try:
+        oldest = end.replace(year=end.year - FREE_TIER_HISTORY_YEARS)
+    except ValueError:
+        oldest = end.replace(year=end.year - FREE_TIER_HISTORY_YEARS, day=28)
+    reachable = oldest + timedelta(days=FREE_TIER_BUFFER_DAYS)
+    return max(full_start, reachable)
+
+
+def expiry_from_contract_ticker(ticker: str) -> date | None:
+    """OCC date inside a Polygon option ticker, when the ticker has one."""
+    match = re.search(r"(\d{2})(\d{2})(\d{2})[CP]\d+$", ticker)
+    if match is None:
+        return None
+    year, month, day = (int(part) for part in match.groups())
+    try:
+        return date(2000 + year, month, day)
+    except ValueError:
+        return None
+
+
+def dte_bounds(expiry: date, window_start: date, end: date) -> tuple[date, date] | None:
+    """Sessions a contract is inside the 14–60 DTE window, clipped to the backfill."""
+    start = max(window_start, expiry - timedelta(days=settings.MAX_DTE))
+    stop = min(end, expiry - timedelta(days=settings.MIN_DTE))
+    if start > stop:
+        return None
+    return start, stop
+
+
+def _day_resolved(
+    day: date,
+    stored: set[date],
+    checked_from: date | None,
+    checked_to: date | None,
+    empty: set[date],
+) -> bool:
+    if day in stored:
+        return True
+    if (
+        checked_from is not None
+        and checked_to is not None
+        and checked_from <= day <= checked_to
+    ):
+        return True
+    return day in empty
+
+
 def option_gap_from_dates(
     stored: set[date],
-    empty: set[date],
     end: date,
     *,
     full_start: date | None = None,
     expiry: date | datetime | str | None = None,
     sessions: list[date] | None = None,
+    checked_from: date | None = None,
+    checked_to: date | None = None,
+    empty: set[date] | None = None,
 ) -> tuple[date, date] | None:
-    """Return min/max NYSE sessions still missing for one option contract.
+    """Min and max NYSE sessions still missing for one option contract.
 
-    Missing = expected sessions minus stored bars minus confirmed-empty days.
-    Expected window starts at full_start if the contract has no bars, otherwise
-    at the first stored date (interior holes and forward gaps, not pre-history).
-    ``sessions`` is the NYSE calendar from full_start through end. When it is
-    omitted, the window is built on its own.
+    With an expiry, the expected days are the 14–60 DTE window. Otherwise the
+    expected days are the backfill window. A day inside the checked range, or
+    present in ``empty``, has already been requested.
     """
-    full_start = full_start or BACKFILL_FULL_START
-    cap_end = end
+    window_start = backfill_window_start(end, full_start)
     exp = _as_date(expiry)
     if exp is not None:
-        cap_end = min(cap_end, exp - timedelta(days=1))
-    if cap_end < full_start:
-        return None
-
-    first_stored = min(stored) if stored else None
-    window_start = full_start if first_stored is None else max(full_start, first_stored)
-    if window_start > cap_end:
+        span = dte_bounds(exp, window_start, end)
+        if span is None:
+            return None
+        range_start, range_end = span
+    else:
+        range_start, range_end = window_start, end
+    if range_start > range_end:
         return None
 
     if sessions is None:
-        expected = xnys_sessions(window_start, cap_end)
+        expected = xnys_sessions(range_start, range_end)
     else:
-        expected = [d for d in sessions if window_start <= d <= cap_end]
-    missing = [d for d in expected if d not in stored and d not in empty]
+        expected = [d for d in sessions if range_start <= d <= range_end]
+    known_empty = empty or set()
+    missing = [
+        day
+        for day in expected
+        if not _day_resolved(day, stored, checked_from, checked_to, known_empty)
+    ]
     if not missing:
         return None
     return missing[0], missing[-1]
@@ -480,7 +639,6 @@ def option_gap_range(
     sessions: list[date] | None = None,
 ) -> tuple[date, date] | None:
     """Load one contract's dates and return its missing session range."""
-    full_start = full_start or BACKFILL_FULL_START
     stored_rows = con.execute(
         "SELECT date FROM options_daily WHERE ticker = ?",
         [contract_ticker],
@@ -495,13 +653,30 @@ def option_gap_range(
         ).fetchall()
         empty = {_as_date(r[0]) for r in empty_rows if _as_date(r[0]) is not None}
 
+    checked_from = checked_to = None
+    if _table_exists(con, "backfill_progress"):
+        row = con.execute(
+            """
+            SELECT checked_from, checked_to
+            FROM backfill_progress
+            WHERE contract_ticker = ?
+            """,
+            [contract_ticker],
+        ).fetchone()
+        if row is not None:
+            checked_from = _as_date(row[0])
+            checked_to = _as_date(row[1])
+
+    resolved_expiry = expiry if expiry is not None else expiry_from_contract_ticker(contract_ticker)
     return option_gap_from_dates(
         stored,
-        empty,
         end,
         full_start=full_start,
-        expiry=expiry,
+        expiry=resolved_expiry,
         sessions=sessions,
+        checked_from=checked_from,
+        checked_to=checked_to,
+        empty=empty,
     )
 
 
@@ -510,46 +685,69 @@ class ContractCoverage:
     stored: set[date] = field(default_factory=set)
     empty: set[date] = field(default_factory=set)
     expiry: date | None = None
+    checked_from: date | None = None
+    checked_to: date | None = None
+    first_bar_date: date | None = None
+
+
+def _remember_expiry(cov: ContractCoverage, ticker: str, raw_expiry: object = None) -> None:
+    exp = _as_date(raw_expiry) if raw_expiry is not None else None
+    if exp is None:
+        exp = expiry_from_contract_ticker(ticker)
+    if exp is not None and (cov.expiry is None or exp > cov.expiry):
+        cov.expiry = exp
 
 
 def contract_coverage(
     con: duckdb.DuckDBPyConnection, underlying: str
 ) -> dict[str, ContractCoverage]:
-    """Bars and confirmed-empty days for every stored contract of one name."""
-    if not _table_exists(con, "options_daily"):
-        return {}
-    rows = con.execute(
-        "SELECT ticker, date, expiry FROM options_daily WHERE underlying = ?",
-        [underlying],
-    ).fetchall()
+    """Bars, checked range, and legacy empty days for one name."""
     found: dict[str, ContractCoverage] = {}
-    for ticker, raw_date, raw_expiry in rows:
-        cov = found.get(ticker)
-        if cov is None:
-            cov = ContractCoverage()
-            found[ticker] = cov
-        parsed = _as_date(raw_date)
-        if parsed is not None:
-            cov.stored.add(parsed)
-        exp = _as_date(raw_expiry)
-        if exp is not None and (cov.expiry is None or exp > cov.expiry):
-            cov.expiry = exp
-    if not found or not _table_exists(con, "options_empty_days"):
-        return found
-    empty_rows = con.execute(
-        """
-        SELECT ticker, date FROM options_empty_days
-        WHERE ticker IN (SELECT DISTINCT ticker FROM options_daily WHERE underlying = ?)
-        """,
-        [underlying],
-    ).fetchall()
-    for ticker, raw_date in empty_rows:
-        cov = found.get(ticker)
-        parsed = _as_date(raw_date)
-        if cov is None or parsed is None:
-            continue
-        cov.empty.add(parsed)
+    if _table_exists(con, "options_daily"):
+        rows = con.execute(
+            "SELECT ticker, date, expiry FROM options_daily WHERE underlying = ?",
+            [underlying],
+        ).fetchall()
+        for ticker, raw_date, raw_expiry in rows:
+            cov = found.setdefault(ticker, ContractCoverage())
+            parsed = _as_date(raw_date)
+            if parsed is not None:
+                cov.stored.add(parsed)
+            _remember_expiry(cov, ticker, raw_expiry)
+    if _table_exists(con, "backfill_progress"):
+        rows = con.execute(
+            """
+            SELECT contract_ticker, checked_from, checked_to, first_bar_date
+            FROM backfill_progress
+            WHERE ticker = ?
+            """,
+            [underlying],
+        ).fetchall()
+        for ticker, raw_from, raw_to, raw_first in rows:
+            cov = found.setdefault(ticker, ContractCoverage())
+            cov.checked_from = _as_date(raw_from)
+            cov.checked_to = _as_date(raw_to)
+            cov.first_bar_date = _as_date(raw_first)
+            _remember_expiry(cov, ticker)
+    if _table_exists(con, "options_empty_days") and found:
+        names = list(found)
+        placeholders = ",".join("?" * len(names))
+        empty_rows = con.execute(
+            f"SELECT ticker, date FROM options_empty_days WHERE ticker IN ({placeholders})",
+            names,
+        ).fetchall()
+        for ticker, raw_date in empty_rows:
+            cov = found.get(ticker)
+            parsed = _as_date(raw_date)
+            if cov is None or parsed is None:
+                continue
+            cov.empty.add(parsed)
     return found
+
+
+def _chain_reaches_horizon(coverage: dict[str, ContractCoverage], end: date) -> bool:
+    horizon = end + timedelta(days=settings.MIN_DTE)
+    return any(cov.expiry is not None and cov.expiry >= horizon for cov in coverage.values())
 
 
 def coverage_has_gap(
@@ -559,48 +757,85 @@ def coverage_has_gap(
     full_start: date | None = None,
     sessions: list[date] | None = None,
 ) -> bool:
-    """True when the chain must be listed: no rows, or any stored contract has a gap."""
+    """True when the chain must be listed.
+
+    That is no stored contracts, any contract still missing sessions, or every
+    stored contract expires before the names that should cover this session.
+    """
     if not coverage:
         return True
-    full_start = full_start or BACKFILL_FULL_START
-    calendar = sessions if sessions is not None else xnys_sessions(full_start, end)
+    window_start = backfill_window_start(end, full_start)
+    calendar = sessions if sessions is not None else xnys_sessions(window_start, end)
     for cov in coverage.values():
         if (
             option_gap_from_dates(
                 cov.stored,
-                cov.empty,
                 end,
                 full_start=full_start,
                 expiry=cov.expiry,
                 sessions=calendar,
+                checked_from=cov.checked_from,
+                checked_to=cov.checked_to,
+                empty=cov.empty,
             )
             is not None
         ):
             return True
-    return False
+    return not _chain_reaches_horizon(coverage, end)
 
 
-def record_empty_sessions(
+def record_checked_range(
     con: duckdb.DuckDBPyConnection,
+    underlying: str,
     contract_ticker: str,
     range_start: date,
     range_end: date,
     bar_dates: set[date],
 ) -> None:
-    """Mark NYSE sessions in a successful agg range that had no bar."""
-    if not _table_exists(con, "options_empty_days"):
+    """Remember one successful agg span. Days inside it are not requested again."""
+    if not _table_exists(con, "backfill_progress"):
         return
-    rows = [
-        [contract_ticker, d]
-        for d in xnys_sessions(range_start, range_end)
-        if d not in bar_dates
+    row = con.execute(
+        """
+        SELECT checked_from, checked_to, first_bar_date
+        FROM backfill_progress
+        WHERE ticker = ? AND contract_ticker = ?
+        """,
+        [underlying, contract_ticker],
+    ).fetchone()
+    old_from = _as_date(row[0]) if row else None
+    old_to = _as_date(row[1]) if row else None
+    old_first = _as_date(row[2]) if row else None
+    checked_from = range_start if old_from is None else min(old_from, range_start)
+    checked_to = range_end if old_to is None else max(old_to, range_end)
+    firsts = [
+        day
+        for day in (old_first, min(bar_dates) if bar_dates else None)
+        if day is not None
     ]
-    if not rows:
-        return
-    con.executemany(
-        "INSERT OR REPLACE INTO options_empty_days (ticker, date) VALUES (?, ?)",
-        rows,
+    first_bar = min(firsts) if firsts else None
+    con.execute(
+        """
+        INSERT INTO backfill_progress (
+            ticker, contract_ticker, last_date, checked_from, checked_to, first_bar_date
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (ticker, contract_ticker) DO UPDATE SET
+            last_date = EXCLUDED.last_date,
+            checked_from = EXCLUDED.checked_from,
+            checked_to = EXCLUDED.checked_to,
+            first_bar_date = EXCLUDED.first_bar_date
+        """,
+        [underlying, contract_ticker, checked_to, checked_from, checked_to, first_bar],
     )
+    if _table_exists(con, "options_empty_days"):
+        con.execute(
+            """
+            DELETE FROM options_empty_days
+            WHERE ticker = ? AND date >= ? AND date <= ?
+            """,
+            [contract_ticker, checked_from, checked_to],
+        )
 
 
 def underlying_needs_fetch(
@@ -611,7 +846,7 @@ def underlying_needs_fetch(
     full_start: date | None = None,
     sessions: list[date] | None = None,
 ) -> bool:
-    """True if the chain must be listed: no rows, or any stored contract has a gap."""
+    """True when the chain must be listed again."""
     full_start = full_start or BACKFILL_FULL_START
     return coverage_has_gap(
         contract_coverage(con, underlying),
@@ -696,11 +931,11 @@ def backfill_range_for_ticker(
 ) -> tuple[date, str]:
     """Choose the options pull window from existing DB history.
 
-    - No rows, or last bar older than ``stale_days``: full history from 2024-09-15.
+    - No rows, or last bar older than ``stale_days``: history from the reachable start.
     - Last bar within ``stale_days`` (typical nightly case: last 5 days):
       incremental from max_date + 1.
     """
-    full_start = full_start or BACKFILL_FULL_START
+    full_start = backfill_window_start(end, full_start)
     row = con.execute(
         "SELECT MAX(date) FROM options_daily WHERE underlying = ?",
         [ticker],
@@ -728,29 +963,65 @@ class ContractList(NamedTuple):
     logs: list[tuple]
 
 
-def list_contracts_for_backfill(
-    ticker: str, as_of: str, stock_price: float | None = None
-) -> ContractList:
-    """List contract metadata for backfill scope.
+def close_band(closes: dict[date, float]) -> tuple[float, float] | None:
+    """Lowest and highest positive closes in a window."""
+    prices = [price for price in closes.values() if price > 0]
+    if not prices:
+        return None
+    return min(prices), max(prices)
 
-    ``stock_price`` is that session's close. Yahoo is used only when it is missing.
-    Pages follow ``next_url`` with no extra filters; the expiry cap is on the first request.
+
+def window_closes(
+    con: duckdb.DuckDBPyConnection, ticker: str, start: date, end: date
+) -> dict[date, float]:
+    """Stored closes for one name. Raw closes are not in the database yet."""
+    if not _table_exists(con, "stock_daily"):
+        return {}
+    rows = con.execute(
+        """
+        SELECT date, close FROM stock_daily
+        WHERE ticker = ? AND date >= ? AND date <= ?
+        """,
+        [ticker, start, end],
+    ).fetchall()
+    closes: dict[date, float] = {}
+    for raw_date, close in rows:
+        parsed = _as_date(raw_date)
+        price = _finite_float(close)
+        if parsed is None or price is None or price <= 0:
+            continue
+        closes[parsed] = price
+    return closes
+
+
+def list_contracts_for_backfill(
+    ticker: str,
+    window_start: date,
+    window_end: date,
+    low_close: float,
+    high_close: float,
+) -> ContractList:
+    """List expired and live contracts across the backfill window.
+
+    The strike band covers the window's lowest and highest closes, widened by
+    the same 15% used for one session, so strikes around either extreme are
+    present. Pages follow ``next_url`` with no extra filters. Which of these
+    contracts were near the money is decided later, one session at a time.
     """
-    as_of_date = datetime.strptime(as_of, "%Y-%m-%d").date()
-    if stock_price is None:
-        stock_price = _yahoo_session_close(ticker, as_of_date)
-    if stock_price is None:
-        return ContractList([], False, True, None, [])
     logs: list[tuple] = []
     r = polygon_get(
         f"{settings.POLYGON_BASE}/v3/reference/options/contracts",
         {
             "underlying_ticker": ticker,
-            "as_of": as_of,
-            "strike_price.gte": stock_price * 0.85,
-            "strike_price.lte": stock_price * 1.15,
-            "expiration_date.gte": as_of,
-            "expiration_date.lte": (as_of_date + timedelta(days=settings.MAX_DTE)).isoformat(),
+            "expired": "true",
+            "strike_price.gte": low_close * STRIKE_BAND_LOW,
+            "strike_price.lte": high_close * STRIKE_BAND_HIGH,
+            "expiration_date.gte": (
+                window_start + timedelta(days=settings.MIN_DTE)
+            ).isoformat(),
+            "expiration_date.lte": (
+                window_end + timedelta(days=settings.MAX_DTE)
+            ).isoformat(),
             "limit": 1000,
         },
         log_rows=logs,
@@ -769,20 +1040,43 @@ def list_contracts_for_backfill(
         contracts.extend(payload.get("results") or [])
         status = r.status_code
         next_url = payload.get("next_url")
-    strikes = _nearest_strikes(
-        stock_price, [c["strike_price"] for c in contracts], settings.STRIKES_EACH_SIDE
-    )
-    expiries = _select_expiries(
-        [datetime.strptime(c["expiration_date"], "%Y-%m-%d").date() for c in contracts],
-        as_of_date,
-    )
-    expiry_strs = {e.isoformat() for e in expiries}
-    filtered = [
-        c
-        for c in contracts
-        if c["strike_price"] in strikes and c["expiration_date"] in expiry_strs
-    ]
-    return ContractList(filtered, True, True, status, logs)
+    return ContractList(contracts, True, True, status, logs)
+
+
+def contracts_for_history(
+    contracts: list[dict],
+    closes: dict[date, float],
+    window_start: date,
+    end: date,
+) -> list[dict]:
+    """Contracts that were near the money on at least one session in the window."""
+    if not contracts or not closes:
+        return []
+    by_expiry: dict[date, list[dict]] = {}
+    for contract in contracts:
+        exp = _as_date(contract.get("expiration_date"))
+        if exp is None or "strike_price" not in contract or "ticker" not in contract:
+            continue
+        by_expiry.setdefault(exp, []).append(contract)
+    selected: dict[str, dict] = {}
+    for day, price in closes.items():
+        if day < window_start or day > end:
+            continue
+        expiries = _select_expiries(list(by_expiry), day)
+        expiry_set = set(expiries)
+        pool = [contract for exp in expiries for contract in by_expiry[exp]]
+        strikes = set(
+            _nearest_strikes(
+                price,
+                [contract["strike_price"] for contract in pool],
+                settings.STRIKES_EACH_SIDE,
+            )
+        )
+        for contract in pool:
+            exp = _as_date(contract["expiration_date"])
+            if exp in expiry_set and contract["strike_price"] in strikes:
+                selected[contract["ticker"]] = contract
+    return list(selected.values())
 
 
 def fetch_market_indices(start: str, end: str) -> pd.DataFrame:
@@ -932,28 +1226,6 @@ def store_market_quotes(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> Non
             for row in rows
         ],
     )
-
-
-def session_spots(
-    con: duckdb.DuckDBPyConnection, tickers: list[str], day: date
-) -> dict[str, float]:
-    """Close from stock_daily for one session."""
-    if not tickers or not _table_exists(con, "stock_daily"):
-        return {}
-    placeholders = ",".join("?" * len(tickers))
-    rows = con.execute(
-        f"""
-        SELECT ticker, close FROM stock_daily
-        WHERE date = ? AND ticker IN ({placeholders})
-        """,
-        [day, *tickers],
-    ).fetchall()
-    spots: dict[str, float] = {}
-    for ticker, close in rows:
-        price = _finite_float(close)
-        if price is not None:
-            spots[ticker] = price
-    return spots
 
 
 def load_recent_closes(

@@ -86,9 +86,13 @@ CREATE TABLE IF NOT EXISTS backfill_progress (
     ticker          VARCHAR     NOT NULL,
     contract_ticker VARCHAR     NOT NULL,
     last_date       DATE,
+    checked_from    DATE,
+    checked_to      DATE,
+    first_bar_date  DATE,
     PRIMARY KEY (ticker, contract_ticker)
 );
 
+-- Legacy per-day empties. New runs record one checked range in backfill_progress.
 CREATE TABLE IF NOT EXISTS options_empty_days (
     ticker          VARCHAR     NOT NULL,
     date            DATE        NOT NULL,
