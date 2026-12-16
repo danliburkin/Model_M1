@@ -217,6 +217,16 @@ def test_wrong_base_or_checksum_leaves_the_database_unchanged(tmp_path):
     assert ingest_copy("bad-sha", lambda payload: payload["tables"]["stock_bar"].__setitem__("sha256", "0" * 64)) == 3
     assert ingest_copy("bad-rows", lambda payload: payload["tables"]["stock_bar"].__setitem__("rows", 999)) == 3
 
+    corrupt = tmp_path / "corrupt"
+    shutil.copytree(data, corrupt)
+    parquet = corrupt / "deltas" / delta.name / "stock_bar.parquet"
+    parquet.write_bytes(parquet.read_bytes() + b"x")
+    target = tmp_path / "corrupt.duckdb"
+    shutil.copy(victim, target)
+    assert main(["ingest", "--data-dir", str(corrupt), "--db", str(target)]) == 3
+    assert _rows(target, "stock_bar") == before
+    assert _rows(target, "sync_log") in (None, [])
+
 
 def test_export_failure_before_rename_leaves_no_delta(tmp_path, monkeypatch):
     live = tmp_path / "live.duckdb"

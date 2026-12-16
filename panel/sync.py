@@ -296,11 +296,22 @@ def _check_delta(con, data_dir: Path, delta_id: str, manifest: dict) -> int | No
         if not path.is_file():
             print(f"checksum mismatch: {name}")
             return 3
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        rows = int(con.execute(
-            f"SELECT COUNT(*) FROM read_parquet({_literal(str(path))})"
-        ).fetchone()[0])
-        if digest != info.get("sha256") or rows != info.get("rows"):
+        try:
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError:
+            print(f"checksum mismatch: {name}")
+            return 3
+        if digest != info.get("sha256"):
+            print(f"checksum mismatch: {name}")
+            return 3
+        try:
+            rows = int(con.execute(
+                f"SELECT COUNT(*) FROM read_parquet({_literal(str(path))})"
+            ).fetchone()[0])
+        except Exception:
+            print(f"checksum mismatch: {name}")
+            return 3
+        if rows != info.get("rows"):
             print(f"checksum mismatch: {name}")
             return 3
     return None
