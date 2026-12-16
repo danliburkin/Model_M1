@@ -1,0 +1,11 @@
+services:
+  collector:
+    build: .
+    command: python -m panel.collect --universe a
+    env_file: .env
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    volumes:
+      - ./data:/app/data
+      - ./docs:/app/docs
+      - ./exports:/app/exports:ro
+    restart: unless-stopped

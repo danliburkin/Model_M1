@@ -42,6 +42,8 @@ If you don't have the `duckdb` CLI, the app creates the file on first run — bu
 
 ## First-time data load
 
+Research option history comes from `panel/` (`data/panel.duckdb` → `data/research.duckdb`). The options part of `scripts/backfill.py` is parked because its stored chain depends on later prices. Never run it while the collector runs: they share one API key.
+
 Before the daily script can do anything useful, you need ~2 years of options history in the database. That's a one-time job:
 
 ```bash
