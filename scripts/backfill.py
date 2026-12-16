@@ -9,6 +9,10 @@ Same-day 403 retries once through the previous NYSE session.
 
 Five API workers share the 5-calls-per-minute cap. One database thread commits
 each response before it takes the next one.
+
+Stock, VIX, and FRED refresh before the options workers. Stock history is
+re-pulled when a recent adjusted close no longer matches. FRED is re-read for
+a late print in the last few sessions.
 """
 
 from __future__ import annotations
@@ -22,8 +26,6 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-import pandas as pd
-
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
@@ -34,21 +36,27 @@ load_dotenv(ROOT / ".env")
 import settings
 from src.pull import (
     BACKFILL_FULL_START,
+    combine_market_quotes,
+    contract_coverage,
+    coverage_has_gap,
     fetch_fred_series,
     fetch_market_indices,
     fetch_ndx_members,
-    fetch_stock_ohlcv,
+    fred_pull_start,
     get_db,
     last_trading_day,
     list_contracts_for_backfill,
-    option_gap_range,
+    option_gap_from_dates,
     polygon_get,
     record_empty_sessions,
+    refresh_stock_history,
     same_day_agg_retry_end,
-    store_market,
+    session_spots,
+    store_market_quotes,
     store_options,
-    store_stocks,
     underlying_needs_fetch,
+    vix_pull_start,
+    xnys_sessions,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s: %(message)s")
@@ -240,32 +248,31 @@ def _serve_writes(jobs: queue.Queue, writer_con) -> None:
         writer_con.close()
 
 
-def _pull_underlying_and_market(con, tickers, full_start, end) -> None:
-    log.info("Pulling stock OHLCV for %d tickers", len(tickers))
-    stocks = fetch_stock_ohlcv(
-        tickers + [settings.UNIVERSE_TICKER], full_start.isoformat(), end.isoformat()
-    )
-    store_stocks(con, stocks)
-
-    log.info("Pulling market indices and FRED series")
-    mkt = fetch_market_indices(full_start.isoformat(), end.isoformat())
-    fred = fetch_fred_series(full_start.isoformat(), end.isoformat())
-    for _, mrow in mkt.iterrows():
-        d = mrow["date"]
-        if hasattr(d, "date"):
-            d = d.date() if hasattr(d, "date") else d
-        frow = fred[fred["date"] == mrow["date"]] if not fred.empty else pd.DataFrame()
-        row = {"date": d, "vix": mrow.get("vix"), "vix3m": mrow.get("vix3m")}
-        if not frow.empty:
-            for col in ("hy_oas", "t_bill_3m"):
-                if col in frow.columns:
-                    row[col] = frow.iloc[0][col]
-        store_market(con, row)
+def _pull_underlying_and_market(con, tickers, full_start, end, sessions) -> None:
+    names = list(dict.fromkeys([*tickers, settings.UNIVERSE_TICKER]))
+    refresh_stock_history(con, names, full_start, end)
+    vix_start = vix_pull_start(con, end, full_start)
+    fred_start = fred_pull_start(con, end, full_start, sessions)
+    if vix_start is None and fred_start is None:
+        log.info("Market series caught up through %s", end)
+        return
+    if vix_start is not None:
+        log.info("Pulling VIX %s to %s", vix_start, end)
+        mkt = fetch_market_indices(vix_start.isoformat(), end.isoformat())
+    else:
+        mkt = None
+    if fred_start is not None:
+        log.info("Pulling FRED %s to %s", fred_start, end)
+        fred = fetch_fred_series(fred_start.isoformat(), end.isoformat())
+    else:
+        fred = None
+    store_market_quotes(con, combine_market_quotes(mkt, fred))
 
 
 def main() -> None:
     end = last_trading_day()
     full_start = BACKFILL_FULL_START
+    sessions = xnys_sessions(full_start, end)
     as_of = end.isoformat()
     tickers = fetch_ndx_members()
     con = get_db()
@@ -279,6 +286,8 @@ def main() -> None:
 
     log.info("Backfill %s to %s for %d tickers", full_start, end, names_total)
     report()
+    _pull_underlying_and_market(con, tickers, full_start, end, sessions)
+    spots = session_spots(con, tickers, end)
 
     jobs: queue.Queue = queue.Queue()
     writer_con = con.cursor()
@@ -296,13 +305,17 @@ def main() -> None:
             def submit_list(index: int):
                 if index not in pending:
                     pending[index] = executor.submit(
-                        list_contracts_for_backfill, tickers[index], as_of
+                        list_contracts_for_backfill,
+                        tickers[index],
+                        as_of,
+                        spots.get(tickers[index]),
                     )
 
             for i, ticker in enumerate(tickers):
                 log.info("Ticker %d/%d: %s", i + 1, names_total, ticker)
-                if i not in pending and not underlying_needs_fetch(
-                    con, ticker, end, full_start=full_start
+                coverage = contract_coverage(con, ticker)
+                if i not in pending and not coverage_has_gap(
+                    coverage, end, full_start=full_start, sessions=sessions
                 ):
                     log.info("ticker %s: skip (no missing sessions)", ticker)
                     names_checked += 1
@@ -312,13 +325,17 @@ def main() -> None:
                 for j in range(i + 1, names_total):
                     if j in pending:
                         break
-                    if underlying_needs_fetch(con, tickers[j], end, full_start=full_start):
+                    if underlying_needs_fetch(
+                        con, tickers[j], end, full_start=full_start, sessions=sessions
+                    ):
                         submit_list(j)
                         break
 
                 fut = pending.pop(i, None)
                 if fut is None:
-                    fut = executor.submit(list_contracts_for_backfill, ticker, as_of)
+                    fut = executor.submit(
+                        list_contracts_for_backfill, ticker, as_of, spots.get(ticker)
+                    )
                 try:
                     listed = fut.result()
                 except Exception as exc:
@@ -347,12 +364,14 @@ def main() -> None:
                 fetch_futs = []
                 for contract in listed.contracts:
                     ct = contract["ticker"]
-                    gap = option_gap_range(
-                        con,
-                        ct,
+                    known = coverage.get(ct)
+                    gap = option_gap_from_dates(
+                        known.stored if known else set(),
+                        known.empty if known else set(),
                         end,
                         full_start=full_start,
                         expiry=contract.get("expiration_date"),
+                        sessions=sessions,
                     )
                     if gap is None:
                         log.info("  %s: skip", ct)
@@ -391,7 +410,6 @@ def main() -> None:
                 report()
 
         jobs.join()
-        _pull_underlying_and_market(con, tickers, full_start, end)
     finally:
         jobs.put(None)
         writer.join()

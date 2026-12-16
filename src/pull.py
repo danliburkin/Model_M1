@@ -21,6 +21,7 @@ import re
 import threading
 import time
 from collections import deque
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple, Optional
@@ -295,6 +296,23 @@ def _select_expiries(expiry_dates: list[date], as_of: date) -> list[date]:
     return in_window[: settings.NUM_EXPIRIES]
 
 
+def _yahoo_session_close(ticker: str, as_of: date) -> float | None:
+    """One session's Yahoo close. The latest adjusted close is the raw close."""
+    stock_row = yf.download(
+        ticker,
+        start=as_of.isoformat(),
+        end=_yf_end_exclusive(as_of),
+        progress=False,
+    )
+    if stock_row.empty:
+        return None
+    value = stock_row["Close"].iloc[-1]
+    price = float(value) if hasattr(value, "__float__") else float(value.item())
+    if pd.isna(price):
+        return None
+    return price
+
+
 def fetch_options_chain(ticker: str, as_of: str) -> list[dict]:
     """
     Fetch daily OHLCV for options contracts in the ATM window.
@@ -302,17 +320,10 @@ def fetch_options_chain(ticker: str, as_of: str) -> list[dict]:
     """
     as_of_date = datetime.strptime(as_of, "%Y-%m-%d").date()
 
-    stock_row = yf.download(
-        ticker,
-        start=as_of,
-        end=_yf_end_exclusive(as_of_date),
-        progress=False,
-    )
-    if stock_row.empty:
+    stock_price = _yahoo_session_close(ticker, as_of_date)
+    if stock_price is None:
         log.warning("No stock price for %s on %s", ticker, as_of)
         return []
-    close = stock_row["Close"]
-    stock_price = float(close.iloc[-1]) if hasattr(close.iloc[-1], "__float__") else float(close.iloc[-1].item())
 
     lo = stock_price * 0.85
     hi = stock_price * 1.15
@@ -388,6 +399,9 @@ def fetch_options_chain(ticker: str, as_of: str) -> list[dict]:
 BACKFILL_FULL_START = date(2024, 9, 15)
 BACKFILL_RECENT_DAYS = 5
 BACKFILL_STALE_DAYS = 30
+FRED_NULL_LOOKBACK_SESSIONS = 10
+STOCK_OVERLAP_SESSIONS = 5
+CLOSE_REBASIS_TOLERANCE = 1e-4
 
 
 def _as_date(value: date | datetime | str | None) -> date | None:
@@ -416,19 +430,22 @@ def _table_exists(con: duckdb.DuckDBPyConnection, name: str) -> bool:
     return row is not None
 
 
-def option_gap_range(
-    con: duckdb.DuckDBPyConnection,
-    contract_ticker: str,
+def option_gap_from_dates(
+    stored: set[date],
+    empty: set[date],
     end: date,
     *,
     full_start: date | None = None,
     expiry: date | datetime | str | None = None,
+    sessions: list[date] | None = None,
 ) -> tuple[date, date] | None:
     """Return min/max NYSE sessions still missing for one option contract.
 
     Missing = expected sessions minus stored bars minus confirmed-empty days.
     Expected window starts at full_start if the contract has no bars, otherwise
     at the first stored date (interior holes and forward gaps, not pre-history).
+    ``sessions`` is the NYSE calendar from full_start through end. When it is
+    omitted, the window is built on its own.
     """
     full_start = full_start or BACKFILL_FULL_START
     cap_end = end
@@ -438,6 +455,32 @@ def option_gap_range(
     if cap_end < full_start:
         return None
 
+    first_stored = min(stored) if stored else None
+    window_start = full_start if first_stored is None else max(full_start, first_stored)
+    if window_start > cap_end:
+        return None
+
+    if sessions is None:
+        expected = xnys_sessions(window_start, cap_end)
+    else:
+        expected = [d for d in sessions if window_start <= d <= cap_end]
+    missing = [d for d in expected if d not in stored and d not in empty]
+    if not missing:
+        return None
+    return missing[0], missing[-1]
+
+
+def option_gap_range(
+    con: duckdb.DuckDBPyConnection,
+    contract_ticker: str,
+    end: date,
+    *,
+    full_start: date | None = None,
+    expiry: date | datetime | str | None = None,
+    sessions: list[date] | None = None,
+) -> tuple[date, date] | None:
+    """Load one contract's dates and return its missing session range."""
+    full_start = full_start or BACKFILL_FULL_START
     stored_rows = con.execute(
         "SELECT date FROM options_daily WHERE ticker = ?",
         [contract_ticker],
@@ -452,16 +495,89 @@ def option_gap_range(
         ).fetchall()
         empty = {_as_date(r[0]) for r in empty_rows if _as_date(r[0]) is not None}
 
-    first_stored = min(stored) if stored else None
-    window_start = full_start if first_stored is None else max(full_start, first_stored)
-    if window_start > cap_end:
-        return None
+    return option_gap_from_dates(
+        stored,
+        empty,
+        end,
+        full_start=full_start,
+        expiry=expiry,
+        sessions=sessions,
+    )
 
-    expected = xnys_sessions(window_start, cap_end)
-    missing = [d for d in expected if d not in stored and d not in empty]
-    if not missing:
-        return None
-    return missing[0], missing[-1]
+
+@dataclass
+class ContractCoverage:
+    stored: set[date] = field(default_factory=set)
+    empty: set[date] = field(default_factory=set)
+    expiry: date | None = None
+
+
+def contract_coverage(
+    con: duckdb.DuckDBPyConnection, underlying: str
+) -> dict[str, ContractCoverage]:
+    """Bars and confirmed-empty days for every stored contract of one name."""
+    if not _table_exists(con, "options_daily"):
+        return {}
+    rows = con.execute(
+        "SELECT ticker, date, expiry FROM options_daily WHERE underlying = ?",
+        [underlying],
+    ).fetchall()
+    found: dict[str, ContractCoverage] = {}
+    for ticker, raw_date, raw_expiry in rows:
+        cov = found.get(ticker)
+        if cov is None:
+            cov = ContractCoverage()
+            found[ticker] = cov
+        parsed = _as_date(raw_date)
+        if parsed is not None:
+            cov.stored.add(parsed)
+        exp = _as_date(raw_expiry)
+        if exp is not None and (cov.expiry is None or exp > cov.expiry):
+            cov.expiry = exp
+    if not found or not _table_exists(con, "options_empty_days"):
+        return found
+    empty_rows = con.execute(
+        """
+        SELECT ticker, date FROM options_empty_days
+        WHERE ticker IN (SELECT DISTINCT ticker FROM options_daily WHERE underlying = ?)
+        """,
+        [underlying],
+    ).fetchall()
+    for ticker, raw_date in empty_rows:
+        cov = found.get(ticker)
+        parsed = _as_date(raw_date)
+        if cov is None or parsed is None:
+            continue
+        cov.empty.add(parsed)
+    return found
+
+
+def coverage_has_gap(
+    coverage: dict[str, ContractCoverage],
+    end: date,
+    *,
+    full_start: date | None = None,
+    sessions: list[date] | None = None,
+) -> bool:
+    """True when the chain must be listed: no rows, or any stored contract has a gap."""
+    if not coverage:
+        return True
+    full_start = full_start or BACKFILL_FULL_START
+    calendar = sessions if sessions is not None else xnys_sessions(full_start, end)
+    for cov in coverage.values():
+        if (
+            option_gap_from_dates(
+                cov.stored,
+                cov.empty,
+                end,
+                full_start=full_start,
+                expiry=cov.expiry,
+                sessions=calendar,
+            )
+            is not None
+        ):
+            return True
+    return False
 
 
 def record_empty_sessions(
@@ -493,23 +609,69 @@ def underlying_needs_fetch(
     end: date,
     *,
     full_start: date | None = None,
+    sessions: list[date] | None = None,
 ) -> bool:
     """True if the chain must be listed: no rows, or any stored contract has a gap."""
-    contracts = con.execute(
-        """
-        SELECT ticker, MAX(expiry)
-        FROM options_daily
-        WHERE underlying = ?
-        GROUP BY ticker
-        """,
-        [underlying],
-    ).fetchall()
-    if not contracts:
-        return True
-    for ct, expiry in contracts:
-        if option_gap_range(con, ct, end, full_start=full_start, expiry=expiry) is not None:
-            return True
-    return False
+    full_start = full_start or BACKFILL_FULL_START
+    return coverage_has_gap(
+        contract_coverage(con, underlying),
+        end,
+        full_start=full_start,
+        sessions=sessions,
+    )
+
+
+def vix_pull_start(
+    con: duckdb.DuckDBPyConnection, end: date, full_start: date
+) -> date | None:
+    """Day after the latest market row. None when that day is past end."""
+    if not _table_exists(con, "market_daily"):
+        return full_start
+    row = con.execute("SELECT MAX(date) FROM market_daily").fetchone()
+    max_date = _as_date(row[0]) if row else None
+    if max_date is None:
+        return full_start
+    start = max_date + timedelta(days=1)
+    if start > end:
+        return None
+    return start
+
+
+def fred_pull_start(
+    con: duckdb.DuckDBPyConnection,
+    end: date,
+    full_start: date,
+    sessions: list[date],
+) -> date | None:
+    """Refetch a late FRED print inside the last few sessions.
+
+    HY OAS and the 3-month bill often arrive after the VIX row for that date
+    already exists. A null in that window is pulled again. An older null does
+    not move the start.
+    """
+    if not _table_exists(con, "market_daily"):
+        return full_start
+    row = con.execute("SELECT MAX(date) FROM market_daily").fetchone()
+    max_date = _as_date(row[0]) if row else None
+    if max_date is None:
+        return full_start
+    window = [d for d in sessions if d <= end][-FRED_NULL_LOOKBACK_SESSIONS:]
+    if window:
+        null_row = con.execute(
+            """
+            SELECT MIN(date) FROM market_daily
+            WHERE date >= ? AND date <= ?
+              AND (hy_oas IS NULL OR t_bill_3m IS NULL)
+            """,
+            [window[0], window[-1]],
+        ).fetchone()
+        null_date = _as_date(null_row[0]) if null_row else None
+        if null_date is not None:
+            return null_date
+    start = max_date + timedelta(days=1)
+    if start > end:
+        return None
+    return start
 
 
 def same_day_agg_retry_end(requested_end: date, today: date | None = None) -> date | None:
@@ -566,19 +728,19 @@ class ContractList(NamedTuple):
     logs: list[tuple]
 
 
-def list_contracts_for_backfill(ticker: str, as_of: str) -> ContractList:
-    """List contract metadata for backfill scope."""
+def list_contracts_for_backfill(
+    ticker: str, as_of: str, stock_price: float | None = None
+) -> ContractList:
+    """List contract metadata for backfill scope.
+
+    ``stock_price`` is that session's close. Yahoo is used only when it is missing.
+    Pages follow ``next_url`` with no extra filters; the expiry cap is on the first request.
+    """
     as_of_date = datetime.strptime(as_of, "%Y-%m-%d").date()
-    stock_row = yf.download(
-        ticker,
-        start=as_of,
-        end=_yf_end_exclusive(as_of_date),
-        progress=False,
-    )
-    if stock_row.empty:
+    if stock_price is None:
+        stock_price = _yahoo_session_close(ticker, as_of_date)
+    if stock_price is None:
         return ContractList([], False, True, None, [])
-    close = stock_row["Close"]
-    stock_price = float(close.iloc[-1]) if hasattr(close.iloc[-1], "__float__") else float(close.iloc[-1].item())
     logs: list[tuple] = []
     r = polygon_get(
         f"{settings.POLYGON_BASE}/v3/reference/options/contracts",
@@ -588,14 +750,28 @@ def list_contracts_for_backfill(ticker: str, as_of: str) -> ContractList:
             "strike_price.gte": stock_price * 0.85,
             "strike_price.lte": stock_price * 1.15,
             "expiration_date.gte": as_of,
+            "expiration_date.lte": (as_of_date + timedelta(days=settings.MAX_DTE)).isoformat(),
             "limit": 1000,
         },
         log_rows=logs,
     )
     if not r.ok:
         return ContractList([], True, False, r.status_code, logs)
-    contracts = r.json().get("results", [])
-    strikes = _nearest_strikes(stock_price, [c["strike_price"] for c in contracts], settings.STRIKES_EACH_SIDE)
+    payload = r.json()
+    contracts = list(payload.get("results") or [])
+    status = r.status_code
+    next_url = payload.get("next_url")
+    while next_url:
+        r = polygon_get(next_url, log_rows=logs)
+        if not r.ok:
+            return ContractList([], True, False, r.status_code, logs)
+        payload = r.json()
+        contracts.extend(payload.get("results") or [])
+        status = r.status_code
+        next_url = payload.get("next_url")
+    strikes = _nearest_strikes(
+        stock_price, [c["strike_price"] for c in contracts], settings.STRIKES_EACH_SIDE
+    )
     expiries = _select_expiries(
         [datetime.strptime(c["expiration_date"], "%Y-%m-%d").date() for c in contracts],
         as_of_date,
@@ -606,7 +782,7 @@ def list_contracts_for_backfill(ticker: str, as_of: str) -> ContractList:
         for c in contracts
         if c["strike_price"] in strikes and c["expiration_date"] in expiry_strs
     ]
-    return ContractList(filtered, True, True, r.status_code, logs)
+    return ContractList(filtered, True, True, status, logs)
 
 
 def fetch_market_indices(start: str, end: str) -> pd.DataFrame:
@@ -689,6 +865,219 @@ def store_stocks(con: duckdb.DuckDBPyConnection, df: pd.DataFrame) -> None:
         SELECT date, ticker, open, high, low, close, volume FROM _stocks
         """
     )
+
+
+def _finite_float(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except TypeError:
+        return None
+    return float(value)
+
+
+def combine_market_quotes(
+    mkt: pd.DataFrame | None, fred: pd.DataFrame | None
+) -> list[dict]:
+    """Union VIX and FRED rows by date. A missing value stays None."""
+    by_date: dict[date, dict] = {}
+
+    def slot(d: date) -> dict:
+        row = by_date.get(d)
+        if row is None:
+            row = {"date": d, "vix": None, "vix3m": None, "hy_oas": None, "t_bill_3m": None}
+            by_date[d] = row
+        return row
+
+    if mkt is not None and not mkt.empty:
+        for _, mrow in mkt.iterrows():
+            d = _as_date(mrow["date"])
+            if d is None:
+                continue
+            row = slot(d)
+            if "vix" in mrow:
+                row["vix"] = _finite_float(mrow["vix"])
+            if "vix3m" in mrow:
+                row["vix3m"] = _finite_float(mrow["vix3m"])
+    if fred is not None and not fred.empty:
+        for _, frow in fred.iterrows():
+            d = _as_date(frow["date"])
+            if d is None:
+                continue
+            row = slot(d)
+            for col in ("hy_oas", "t_bill_3m"):
+                if col in frow:
+                    row[col] = _finite_float(frow[col])
+    return [by_date[d] for d in sorted(by_date)]
+
+
+def store_market_quotes(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> None:
+    """Upsert VIX and FRED columns. A null does not clear a stored value or dspx/cor1m."""
+    if not rows:
+        return
+    con.executemany(
+        """
+        INSERT INTO market_daily (date, vix, vix3m, hy_oas, t_bill_3m)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (date) DO UPDATE SET
+            vix = COALESCE(EXCLUDED.vix, market_daily.vix),
+            vix3m = COALESCE(EXCLUDED.vix3m, market_daily.vix3m),
+            hy_oas = COALESCE(EXCLUDED.hy_oas, market_daily.hy_oas),
+            t_bill_3m = COALESCE(EXCLUDED.t_bill_3m, market_daily.t_bill_3m)
+        """,
+        [
+            [row.get("date"), row.get("vix"), row.get("vix3m"), row.get("hy_oas"), row.get("t_bill_3m")]
+            for row in rows
+        ],
+    )
+
+
+def session_spots(
+    con: duckdb.DuckDBPyConnection, tickers: list[str], day: date
+) -> dict[str, float]:
+    """Close from stock_daily for one session."""
+    if not tickers or not _table_exists(con, "stock_daily"):
+        return {}
+    placeholders = ",".join("?" * len(tickers))
+    rows = con.execute(
+        f"""
+        SELECT ticker, close FROM stock_daily
+        WHERE date = ? AND ticker IN ({placeholders})
+        """,
+        [day, *tickers],
+    ).fetchall()
+    spots: dict[str, float] = {}
+    for ticker, close in rows:
+        price = _finite_float(close)
+        if price is not None:
+            spots[ticker] = price
+    return spots
+
+
+def load_recent_closes(
+    con: duckdb.DuckDBPyConnection,
+    tickers: list[str],
+    n: int = STOCK_OVERLAP_SESSIONS,
+) -> dict[str, list[tuple[date, float | None]]]:
+    """Oldest-first closes for the last n stored sessions of each ticker."""
+    if not tickers or not _table_exists(con, "stock_daily"):
+        return {}
+    placeholders = ",".join("?" * len(tickers))
+    rows = con.execute(
+        f"""
+        SELECT ticker, date, close FROM (
+            SELECT ticker, date, close,
+                   ROW_NUMBER() OVER (PARTITION BY ticker ORDER BY date DESC) AS rn
+            FROM stock_daily
+            WHERE ticker IN ({placeholders})
+        )
+        WHERE rn <= ?
+        ORDER BY ticker, date
+        """,
+        [*tickers, n],
+    ).fetchall()
+    out: dict[str, list[tuple[date, float | None]]] = {}
+    for ticker, raw_date, close in rows:
+        parsed = _as_date(raw_date)
+        if parsed is None:
+            continue
+        out.setdefault(ticker, []).append((parsed, _finite_float(close)))
+    return out
+
+
+def quote_changed(
+    stored: float, fresh: float, tolerance: float = CLOSE_REBASIS_TOLERANCE
+) -> bool:
+    """True when two closes differ by more than the relative tolerance."""
+    scale = max(abs(stored), abs(fresh))
+    if scale == 0:
+        return False
+    return abs(fresh - stored) / scale > tolerance
+
+
+def overlap_needs_full_pull(
+    stored: list[tuple[date, float | None]],
+    fresh: dict[date, float | None],
+) -> bool:
+    """True when an overlapping adjusted close moved, or none could be compared."""
+    compared = False
+    for d, stored_close in stored:
+        if stored_close is None:
+            continue
+        fresh_close = fresh.get(d)
+        if fresh_close is None:
+            continue
+        compared = True
+        if quote_changed(stored_close, fresh_close):
+            return True
+    return not compared
+
+
+def _rows_by_ticker(df: pd.DataFrame) -> dict[str, list[dict]]:
+    if df is None or df.empty:
+        return {}
+    grouped: dict[str, list[dict]] = {}
+    for row in df.to_dict("records"):
+        parsed = _as_date(row.get("date"))
+        ticker = row.get("ticker")
+        if parsed is None or not ticker:
+            continue
+        item = dict(row)
+        item["date"] = parsed
+        grouped.setdefault(str(ticker), []).append(item)
+    return grouped
+
+
+def refresh_stock_history(
+    con: duckdb.DuckDBPyConnection,
+    tickers: list[str],
+    full_start: date,
+    end: date,
+    *,
+    fetch=None,
+) -> None:
+    """Append new stock sessions, or replace history when the adjusted basis moved.
+
+    Yahoo auto-adjusts the whole series after a split or dividend. The last few
+    stored closes are compared to a fresh download. A move beyond
+    CLOSE_REBASIS_TOLERANCE re-pulls that ticker from full_start.
+    """
+    fetch = fetch or fetch_stock_ohlcv
+    names = list(dict.fromkeys(tickers))
+    recent = load_recent_closes(con, names)
+    missing = [ticker for ticker in names if not recent.get(ticker)]
+    present = [ticker for ticker in names if recent.get(ticker)]
+    if missing:
+        log.info("Stock history %s to %s for %d new tickers", full_start, end, len(missing))
+        store_stocks(con, fetch(missing, full_start.isoformat(), end.isoformat()))
+    if not present:
+        return
+    overlap_start = min(pairs[0][0] for pairs in (recent[ticker] for ticker in present))
+    log.info(
+        "Checking adjusted closes %s to %s for %d tickers",
+        overlap_start,
+        end,
+        len(present),
+    )
+    fresh = _rows_by_ticker(fetch(present, overlap_start.isoformat(), end.isoformat()))
+    rebasing: list[str] = []
+    tail: list[dict] = []
+    for ticker in present:
+        rows = fresh.get(ticker, [])
+        by_date = {row["date"]: _finite_float(row.get("close")) for row in rows}
+        if overlap_needs_full_pull(recent[ticker], by_date):
+            rebasing.append(ticker)
+            continue
+        previous_max = recent[ticker][-1][0]
+        tail.extend(row for row in rows if row["date"] > previous_max)
+    if tail:
+        store_stocks(con, pd.DataFrame(tail))
+    if not rebasing:
+        return
+    log.info("Re-pulling %d tickers after an adjusted close change", len(rebasing))
+    store_stocks(con, fetch(rebasing, full_start.isoformat(), end.isoformat()))
 
 
 def store_market(con: duckdb.DuckDBPyConnection, row: dict) -> None:
