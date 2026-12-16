@@ -72,8 +72,6 @@ jobs:
         run: |
           git config user.name "m1-collector"
           git config user.email "m1-collector@users.noreply.github.com"
-          # actions/checkout leaves a detached HEAD, and `git push origin HEAD` needs a branch.
-          git switch -C main
           git add deltas
           if git diff --cached --quiet; then
             echo "No new delta"

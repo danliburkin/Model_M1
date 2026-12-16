@@ -415,10 +415,7 @@ def _finish(con, halt: Halt, reason: str, code: int) -> int:
 
 
 def _run_kind(con, kind: str, execute, halt: Halt, deadline, clock) -> str | None:
-    # Filter in Python. runnable(kind) parses as "todo OR (error AND kind)",
-    # so a todo job of another kind would be included.
-    jobs = [job for job in runnable(con) if job.kind == kind]
-    for job in jobs:
+    for job in runnable(con, kind):
         if halt.signal:
             return "signal"
         if deadline is not None and clock() >= deadline:

@@ -85,7 +85,7 @@ def runnable(con: duckdb.DuckDBPyConnection, kind: str | None = None) -> list[Jo
         SELECT job_id, kind, underlying, expiry, contracts_json, span_start, span_end,
                source, status, tries
         FROM pull_job
-        WHERE status = 'todo' OR (status = 'error' AND tries < ?)
+        WHERE (status = 'todo' OR (status = 'error' AND tries < ?))
     """
     params: list = [MAX_JOB_TRIES]
     if kind is not None:

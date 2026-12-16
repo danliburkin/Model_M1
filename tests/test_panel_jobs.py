@@ -23,6 +23,33 @@ def _bar(day=date(2025, 4, 1)):
     }
 
 
+def test_runnable_kind_excludes_a_todo_job_of_another_kind(tmp_path):
+    con = connect(tmp_path / "panel.duckdb")
+    ensure(
+        con,
+        kind="stock",
+        underlying="NVDA",
+        expiry=None,
+        payload="NVDA",
+        span_start=date(2025, 6, 2),
+        span_end=date(2025, 6, 20),
+        source="massive",
+    )
+    ensure(
+        con,
+        kind="bars",
+        underlying="NVDA",
+        expiry=date(2025, 6, 20),
+        payload='["O:NVDA"]',
+        span_start=date(2025, 3, 12),
+        span_end=date(2025, 6, 19),
+        source="massive",
+    )
+    found = runnable(con, "bars")
+    assert [job.kind for job in found] == ["bars"]
+    con.close()
+
+
 def test_a_bar_is_stored_once_and_a_finished_job_is_not_run_again(tmp_path):
     con = connect(tmp_path / "panel.duckdb")
     option_bars(con, [_bar()])
