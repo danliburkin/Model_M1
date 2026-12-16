@@ -45,12 +45,24 @@ If you don't have the `duckdb` CLI, the app creates the file on first run — bu
 Before the daily script can do anything useful, you need ~2 years of options history in the database. That's a one-time job:
 
 ```bash
+python scripts/backfill.py --probe --ticker AAPL
+python scripts/backfill.py --count-only 2>&1 | tee backfill-count.log
 python scripts/backfill.py 2>&1 | tee backfill.log
 ```
 
-It's resumable. Each contract stores one checked date range in `backfill_progress`, so you can kill it and pick up later.
+`--probe` makes one listing request and reports whether `expired=true` was accepted. `--count-only` lists every name and logs how many contracts would be fetched. It does not request price bars. Run those two before a full backfill. A simulated weekly chain was on the order of a couple thousand contracts per name, which at 5 calls per minute is weeks for the whole index. The count log is the number to use.
 
-**On the free Polygon tier, a full history is a long run.** The list call includes expired contracts across the window. For each past session the backfill keeps the strikes nearest that day's close and the soonest expiries inside 14–60 DTE, then requests each of those contracts once. Calls are limited to 5 per minute. With monthly expiries that is on the order of several hundred calls per name. The oldest day requested is the later of 2024-09-15 and about two years before the run, plus a few days of buffer.
+Strikes are chosen from `stock_daily.close_raw`. `close` stays split- and dividend-adjusted for returns. The first backfill after this change re-downloads stock history so the raw closes exist.
+
+It's resumable. Each contract stores one checked date range in `backfill_progress`, so you can kill it and pick up later. The last two sessions stay open until a bar is stored. A later run lists from the earliest expiry that still has a gap, rather than the whole window.
+
+If the database still has the old per-day empty rows, fold them once:
+
+```bash
+python scripts/collapse_empty_days.py
+```
+
+The oldest day requested is the later of 2024-09-15 and about two years before the run, plus a few days of buffer.
 
 Greeks and snapshot endpoints also 403 on free tier. IV is inverted from OHLCV via Black-Scholes instead.
 

@@ -7,8 +7,9 @@ PRE-BUILD RATE LIMIT TEST (2026-05-24):
 - Total AAPL contracts: 1000+ in one paginated call.
 - Conclusion: per-contract OHLCV pulls required. One day uses the nearest
   strikes and expiries. History lists expired contracts across the window,
-  then keeps the ones that were near the money on a past session.
-  Progress is one checked range per contract in backfill_progress.
+  then keeps the ones that were near the money on a past session, using the
+  raw close. Progress is one checked range per contract in backfill_progress.
+  The last two sessions stay open until a bar is stored.
 - Snapshot endpoints (Greeks/IV/OI): HTTP 403 on free tier — IV computed via BSM only.
 """
 
@@ -125,6 +126,7 @@ def get_db() -> duckdb.DuckDBPyConnection:
             )
             """
         )
+        con.execute("ALTER TABLE stock_daily ADD COLUMN IF NOT EXISTS close_raw DOUBLE")
         ensure_contract_coverage(con)
         _SCHEMA_APPLIED = True
     return con
@@ -232,53 +234,93 @@ def fetch_ndx_members(force: bool = False) -> list[str]:
     return sorted(set(tickers))
 
 
+def _yahoo_number(value: Any) -> float:
+    if value is None:
+        return float("nan")
+    if hasattr(value, "iloc"):
+        value = value.iloc[0]
+    try:
+        if pd.isna(value):
+            return float("nan")
+    except TypeError:
+        return float("nan")
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float("nan")
+
+
+def _frames_by_ticker(data: pd.DataFrame, tickers: list[str]) -> list[tuple[str, pd.DataFrame]]:
+    if data is None or data.empty:
+        return []
+    frames: list[tuple[str, pd.DataFrame]] = []
+    if isinstance(data.columns, pd.MultiIndex):
+        level0 = set(data.columns.get_level_values(0))
+        level1 = set(data.columns.get_level_values(1))
+        for ticker in tickers:
+            if ticker in level0:
+                frames.append((ticker, data[ticker].dropna(how="all")))
+            elif ticker in level1:
+                frames.append((ticker, data.xs(ticker, axis=1, level=1).dropna(how="all")))
+        return frames
+    if len(tickers) == 1:
+        return [(tickers[0], data.dropna(how="all"))]
+    return frames
+
+
+def stock_rows_from_download(data: pd.DataFrame, tickers: list[str]) -> list[dict]:
+    """Adjusted OHLC plus the raw close.
+
+    Yahoo's unadjusted ``Close`` is the price option strikes are quoted against.
+    ``Adj Close`` stays in ``close`` for returns. Open, high, and low are scaled
+    by the same ratio so a split does not leave those columns on the old basis.
+    """
+    rows: list[dict] = []
+    for ticker, df in _frames_by_ticker(data, tickers):
+        for idx, row in df.iterrows():
+            raw = _yahoo_number(row.get("Close"))
+            adjusted = _yahoo_number(row["Adj Close"]) if "Adj Close" in df.columns else raw
+            if pd.isna(raw):
+                raw = adjusted
+            ratio = 1.0
+            if not pd.isna(raw) and raw != 0 and not pd.isna(adjusted):
+                ratio = adjusted / raw
+            day = idx.date() if hasattr(idx, "date") else idx
+
+            def scaled(name: str, factor: float = ratio) -> float:
+                value = _yahoo_number(row.get(name))
+                if pd.isna(value):
+                    return value
+                return value * factor
+
+            rows.append(
+                {
+                    "date": day,
+                    "ticker": ticker,
+                    "open": scaled("Open"),
+                    "high": scaled("High"),
+                    "low": scaled("Low"),
+                    "close": adjusted,
+                    "close_raw": raw,
+                    "volume": _yahoo_number(row.get("Volume")),
+                }
+            )
+    return rows
+
+
 def fetch_stock_ohlcv(tickers: list[str], start: str, end: str) -> pd.DataFrame:
-    """Bulk download stock OHLCV via yfinance."""
+    """Bulk download stock OHLCV via yfinance. ``close`` is adjusted, ``close_raw`` is not."""
     log.info("Fetching stock OHLCV for %d tickers %s to %s", len(tickers), start, end)
     data = yf.download(
         tickers,
         start=start,
         end=(datetime.strptime(end, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d"),
         group_by="ticker",
-        auto_adjust=True,
+        auto_adjust=False,
         progress=False,
         threads=True,
     )
-    rows: list[dict] = []
-    if len(tickers) == 1:
-        t = tickers[0]
-        df = data.copy()
-        df.columns = [c if isinstance(c, str) else c[0] for c in df.columns]
-        for idx, row in df.iterrows():
-            rows.append(
-                {
-                    "date": idx.date(),
-                    "ticker": t,
-                    "open": float(row.get("Open", float("nan"))),
-                    "high": float(row.get("High", float("nan"))),
-                    "low": float(row.get("Low", float("nan"))),
-                    "close": float(row.get("Close", float("nan"))),
-                    "volume": float(row.get("Volume", float("nan"))),
-                }
-            )
-    else:
-        for t in tickers:
-            if t not in data.columns.get_level_values(0):
-                continue
-            df = data[t].dropna(how="all")
-            for idx, row in df.iterrows():
-                rows.append(
-                    {
-                        "date": idx.date(),
-                        "ticker": t,
-                        "open": float(row["Open"]),
-                        "high": float(row["High"]),
-                        "low": float(row["Low"]),
-                        "close": float(row["Close"]),
-                        "volume": float(row["Volume"]),
-                    }
-                )
-    return pd.DataFrame(rows)
+    return pd.DataFrame(stock_rows_from_download(data, tickers))
 
 
 def _nearest_strikes(stock_price: float, available: list[float], n_each_side: int) -> list[float]:
@@ -402,6 +444,7 @@ BACKFILL_RECENT_DAYS = 5
 BACKFILL_STALE_DAYS = 30
 FREE_TIER_HISTORY_YEARS = 2
 FREE_TIER_BUFFER_DAYS = 7
+CHECKED_HOLD_SESSIONS = 2
 FRED_NULL_LOOKBACK_SESSIONS = 10
 STOCK_OVERLAP_SESSIONS = 5
 CLOSE_REBASIS_TOLERANCE = 1e-4
@@ -431,6 +474,17 @@ def _table_exists(con: duckdb.DuckDBPyConnection, name: str) -> bool:
     row = con.execute(
         "SELECT 1 FROM information_schema.tables WHERE table_name = ?",
         [name],
+    ).fetchone()
+    return row is not None
+
+
+def _column_exists(con: duckdb.DuckDBPyConnection, table: str, column: str) -> bool:
+    row = con.execute(
+        """
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = ? AND column_name = ?
+        """,
+        [table, column],
     ).fetchone()
     return row is not None
 
@@ -518,11 +572,19 @@ def _collapse_empty_days(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def ensure_contract_coverage(con: duckdb.DuckDBPyConnection) -> None:
-    """Add the checked-range columns and fold legacy empty days into them."""
+    """Add the checked-range columns. The empty-day fold is a separate one-off."""
     if not _table_exists(con, "backfill_progress"):
         return
     for column in ("checked_from", "checked_to", "first_bar_date"):
         con.execute(f"ALTER TABLE backfill_progress ADD COLUMN IF NOT EXISTS {column} DATE")
+
+
+def collapse_legacy_empty_days(con: duckdb.DuckDBPyConnection) -> None:
+    """Fold a continuous per-day empty span into one checked range.
+
+    Run this once. Opening the database does not read ``options_empty_days``.
+    """
+    ensure_contract_coverage(con)
     if not _table_exists(con, "options_empty_days"):
         return
     pending = con.execute("SELECT COUNT(*) FROM options_empty_days").fetchone()
@@ -565,6 +627,47 @@ def dte_bounds(expiry: date, window_start: date, end: date) -> tuple[date, date]
     if start > stop:
         return None
     return start, stop
+
+
+def _sessions_awaiting_bar(
+    end: date, stored: set[date], sessions: list[date] | None
+) -> set[date]:
+    """The last sessions stay open until a bar is stored.
+
+    A 200 with no bar can mean Polygon has not published that session yet.
+    Sealing it would leave the bar missing for good.
+    """
+    if sessions is None:
+        calendar = xnys_sessions(end - timedelta(days=14), end)
+    else:
+        calendar = [day for day in sessions if day <= end]
+    if not calendar:
+        return set()
+    hold = calendar[-CHECKED_HOLD_SESSIONS:]
+    return {day for day in hold if day not in stored}
+
+
+def sealed_range_end(
+    range_start: date,
+    range_end: date,
+    bar_dates: set[date],
+    as_of: date,
+    sessions: list[date] | None = None,
+) -> date | None:
+    """Latest day a response may seal. Recent sessions without a bar stay open."""
+    awaiting = _sessions_awaiting_bar(as_of, bar_dates, sessions)
+    inside = [day for day in awaiting if range_start <= day <= range_end]
+    if not inside:
+        return range_end
+    cutoff = min(inside)
+    if sessions is None:
+        calendar = xnys_sessions(range_start, as_of)
+    else:
+        calendar = [day for day in sessions if day <= as_of]
+    prior = [day for day in calendar if range_start <= day < cutoff]
+    if not prior:
+        return None
+    return prior[-1]
 
 
 def _day_resolved(
@@ -619,10 +722,11 @@ def option_gap_from_dates(
     else:
         expected = [d for d in sessions if range_start <= d <= range_end]
     known_empty = empty or set()
+    awaiting = _sessions_awaiting_bar(end, stored, sessions)
     missing = [
         day
         for day in expected
-        if not _day_resolved(day, stored, checked_from, checked_to, known_empty)
+        if day in awaiting or not _day_resolved(day, stored, checked_from, checked_to, known_empty)
     ]
     if not missing:
         return None
@@ -784,6 +888,58 @@ def coverage_has_gap(
     return not _chain_reaches_horizon(coverage, end)
 
 
+def listing_expiry_floor(
+    coverage: dict[str, ContractCoverage],
+    end: date,
+    *,
+    full_start: date | None = None,
+    sessions: list[date] | None = None,
+) -> date:
+    """Earliest expiry that still needs bars, or the run date when none do.
+
+    A name with stored contracts does not list the whole two-year chain again.
+    Contracts with no expiry that still have a gap keep the wide floor.
+    """
+    window_start = backfill_window_start(end, full_start)
+    wide = window_start + timedelta(days=settings.MIN_DTE)
+    if not coverage:
+        return wide
+    gapped: list[date] = []
+    undated_gap = False
+    for cov in coverage.values():
+        gap = option_gap_from_dates(
+            cov.stored,
+            end,
+            full_start=full_start,
+            expiry=cov.expiry,
+            sessions=sessions,
+            checked_from=cov.checked_from,
+            checked_to=cov.checked_to,
+            empty=cov.empty,
+        )
+        if gap is None:
+            continue
+        if cov.expiry is None:
+            undated_gap = True
+            continue
+        gapped.append(cov.expiry)
+    if undated_gap and not gapped:
+        return wide
+    if not gapped:
+        return end
+    return min(gapped)
+
+
+def _stored_bar_dates(con: duckdb.DuckDBPyConnection, contract_ticker: str) -> set[date]:
+    if not _table_exists(con, "options_daily"):
+        return set()
+    rows = con.execute(
+        "SELECT date FROM options_daily WHERE ticker = ?",
+        [contract_ticker],
+    ).fetchall()
+    return {parsed for (raw,) in rows if (parsed := _as_date(raw)) is not None}
+
+
 def record_checked_range(
     con: duckdb.DuckDBPyConnection,
     underlying: str,
@@ -791,10 +947,24 @@ def record_checked_range(
     range_start: date,
     range_end: date,
     bar_dates: set[date],
+    *,
+    as_of: date | None = None,
+    sessions: list[date] | None = None,
 ) -> None:
-    """Remember one successful agg span. Days inside it are not requested again."""
+    """Remember one successful agg span. Days inside it are not requested again.
+
+    When ``as_of`` is set, the last sessions are left open unless a bar exists
+    for them, including a bar already stored for this contract.
+    """
     if not _table_exists(con, "backfill_progress"):
         return
+    known_bars = set(bar_dates)
+    if as_of is not None:
+        known_bars |= _stored_bar_dates(con, contract_ticker)
+        sealed = sealed_range_end(range_start, range_end, known_bars, as_of, sessions)
+        if sealed is None:
+            return
+        range_end = sealed
     row = con.execute(
         """
         SELECT checked_from, checked_to, first_bar_date
@@ -808,6 +978,11 @@ def record_checked_range(
     old_first = _as_date(row[2]) if row else None
     checked_from = range_start if old_from is None else min(old_from, range_start)
     checked_to = range_end if old_to is None else max(old_to, range_end)
+    if as_of is not None:
+        sealed_to = sealed_range_end(checked_from, checked_to, known_bars, as_of, sessions)
+        if sealed_to is None:
+            return
+        checked_to = sealed_to
     firsts = [
         day
         for day in (old_first, min(bar_dates) if bar_dates else None)
@@ -974,12 +1149,12 @@ def close_band(closes: dict[date, float]) -> tuple[float, float] | None:
 def window_closes(
     con: duckdb.DuckDBPyConnection, ticker: str, start: date, end: date
 ) -> dict[date, float]:
-    """Stored closes for one name. Raw closes are not in the database yet."""
-    if not _table_exists(con, "stock_daily"):
+    """Raw closes for strike selection. Adjusted closes stay on ``close``."""
+    if not _table_exists(con, "stock_daily") or not _column_exists(con, "stock_daily", "close_raw"):
         return {}
     rows = con.execute(
         """
-        SELECT date, close FROM stock_daily
+        SELECT date, close_raw FROM stock_daily
         WHERE ticker = ? AND date >= ? AND date <= ?
         """,
         [ticker, start, end],
@@ -1000,15 +1175,19 @@ def list_contracts_for_backfill(
     window_end: date,
     low_close: float,
     high_close: float,
+    *,
+    expiry_gte: date | None = None,
+    max_pages: int | None = None,
 ) -> ContractList:
     """List expired and live contracts across the backfill window.
 
-    The strike band covers the window's lowest and highest closes, widened by
-    the same 15% used for one session, so strikes around either extreme are
-    present. Pages follow ``next_url`` with no extra filters. Which of these
-    contracts were near the money is decided later, one session at a time.
+    The strike band covers the window's lowest and highest raw closes, widened
+    by the same 15% used for one session. ``expiry_gte`` drops expiries that
+    are already filled. ``max_pages`` stops after the first page for a probe.
+    Pages follow ``next_url`` with no extra filters.
     """
     logs: list[tuple] = []
+    gte = expiry_gte or (window_start + timedelta(days=settings.MIN_DTE))
     r = polygon_get(
         f"{settings.POLYGON_BASE}/v3/reference/options/contracts",
         {
@@ -1016,9 +1195,7 @@ def list_contracts_for_backfill(
             "expired": "true",
             "strike_price.gte": low_close * STRIKE_BAND_LOW,
             "strike_price.lte": high_close * STRIKE_BAND_HIGH,
-            "expiration_date.gte": (
-                window_start + timedelta(days=settings.MIN_DTE)
-            ).isoformat(),
+            "expiration_date.gte": gte.isoformat(),
             "expiration_date.lte": (
                 window_end + timedelta(days=settings.MAX_DTE)
             ).isoformat(),
@@ -1032,7 +1209,8 @@ def list_contracts_for_backfill(
     contracts = list(payload.get("results") or [])
     status = r.status_code
     next_url = payload.get("next_url")
-    while next_url:
+    pages = 1
+    while next_url and (max_pages is None or pages < max_pages):
         r = polygon_get(next_url, log_rows=logs)
         if not r.ok:
             return ContractList([], True, False, r.status_code, logs)
@@ -1040,6 +1218,7 @@ def list_contracts_for_backfill(
         contracts.extend(payload.get("results") or [])
         status = r.status_code
         next_url = payload.get("next_url")
+        pages += 1
     return ContractList(contracts, True, True, status, logs)
 
 
@@ -1152,11 +1331,15 @@ def store_options(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> None:
 def store_stocks(con: duckdb.DuckDBPyConnection, df: pd.DataFrame) -> None:
     if df.empty:
         return
+    columns = ["date", "ticker", "open", "high", "low", "close", "volume"]
+    if "close_raw" in df.columns:
+        columns.append("close_raw")
     con.register("_stocks", df)
+    listed = ", ".join(columns)
     con.execute(
-        """
-        INSERT OR REPLACE INTO stock_daily (date, ticker, open, high, low, close, volume)
-        SELECT date, ticker, open, high, low, close, volume FROM _stocks
+        f"""
+        INSERT OR REPLACE INTO stock_daily ({listed})
+        SELECT {listed} FROM _stocks
         """
     )
 
@@ -1302,6 +1485,25 @@ def _rows_by_ticker(df: pd.DataFrame) -> dict[str, list[dict]]:
     return grouped
 
 
+def _tickers_missing_raw_close(
+    con: duckdb.DuckDBPyConnection, tickers: list[str]
+) -> set[str]:
+    """Names whose stored rows have no raw close yet."""
+    if not tickers or not _table_exists(con, "stock_daily"):
+        return set()
+    if not _column_exists(con, "stock_daily", "close_raw"):
+        return set(tickers)
+    placeholders = ",".join("?" * len(tickers))
+    rows = con.execute(
+        f"""
+        SELECT DISTINCT ticker FROM stock_daily
+        WHERE close_raw IS NULL AND ticker IN ({placeholders})
+        """,
+        tickers,
+    ).fetchall()
+    return {row[0] for row in rows}
+
+
 def refresh_stock_history(
     con: duckdb.DuckDBPyConnection,
     tickers: list[str],
@@ -1319,8 +1521,9 @@ def refresh_stock_history(
     fetch = fetch or fetch_stock_ohlcv
     names = list(dict.fromkeys(tickers))
     recent = load_recent_closes(con, names)
-    missing = [ticker for ticker in names if not recent.get(ticker)]
-    present = [ticker for ticker in names if recent.get(ticker)]
+    needs_raw = _tickers_missing_raw_close(con, names)
+    missing = [ticker for ticker in names if not recent.get(ticker) or ticker in needs_raw]
+    present = [ticker for ticker in names if recent.get(ticker) and ticker not in needs_raw]
     if missing:
         log.info("Stock history %s to %s for %d new tickers", full_start, end, len(missing))
         store_stocks(con, fetch(missing, full_start.isoformat(), end.isoformat()))

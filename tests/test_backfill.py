@@ -9,6 +9,49 @@ from datetime import date, datetime
 from scripts.backfill import WriteJob, commit_response, format_progress, writer_loop
 
 
+def test_probe_stops_when_the_listing_is_rejected(monkeypatch):
+    import scripts.backfill as backfill
+    from src.pull import ContractList
+
+    def fake(con, ticker, full_start, end, sessions, *, max_pages=None):
+        assert ticker == "AAPL"
+        assert max_pages == 1
+        return ContractList([], True, False, 403, []), []
+
+    monkeypatch.setattr(backfill, "_list_name", fake)
+    code = backfill._probe(None, ["AAPL"], date(2024, 11, 13), date(2026, 11, 6), [])
+    assert code == 1
+
+
+def test_count_only_stops_after_a_rejected_listing(monkeypatch):
+    import scripts.backfill as backfill
+    from src.pull import ContractList
+
+    seen = []
+
+    def fake(con, ticker, full_start, end, sessions, *, max_pages=None):
+        seen.append(ticker)
+        if ticker == "MSFT":
+            return ContractList([], True, False, 403, []), []
+        return ContractList([{"ticker": "O:A"}], True, True, 200, [()]), [{"ticker": "O:A"}]
+
+    monkeypatch.setattr(backfill, "_list_name", fake)
+    code = backfill._count_listings(
+        None, ["AAPL", "MSFT", "NVDA"], date(2024, 11, 13), date(2026, 11, 6), []
+    )
+    assert code == 1
+    assert seen == ["AAPL", "MSFT"]
+
+
+def test_parse_args_probe_and_ticker():
+    from scripts.backfill import parse_args
+
+    args = parse_args(["--probe", "--ticker", "AAPL"])
+    assert args.probe is True
+    assert args.count_only is False
+    assert args.ticker == ["AAPL"]
+
+
 def test_format_progress_names_and_calls():
     text = format_progress(12, 100, 40, 2)
     assert text == "names 12/100 (12%), calls ok 40, failed 2"

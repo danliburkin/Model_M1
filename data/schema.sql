@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS stock_daily (
     high            DOUBLE,
     low             DOUBLE,
     close           DOUBLE,
+    close_raw       DOUBLE,
     volume          DOUBLE,
     realized_vol_20d    DOUBLE,
     ewma_var            DOUBLE,

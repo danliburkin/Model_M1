@@ -16,18 +16,23 @@ from src.pull import (
     backfill_window_start,
     contracts_for_history,
     dte_bounds,
+    collapse_legacy_empty_days,
     ensure_contract_coverage,
     fetch_ndx_members,
     fred_pull_start,
     list_contracts_for_backfill,
+    listing_expiry_floor,
     option_gap_range,
     quote_changed,
     record_checked_range,
     refresh_stock_history,
+    sealed_range_end,
+    stock_rows_from_download,
     same_day_agg_retry_end,
     store_market_quotes,
     underlying_needs_fetch,
     vix_pull_start,
+    window_closes,
     xnys_sessions,
 )
 
@@ -208,7 +213,7 @@ def test_option_gap_range_stops_fourteen_days_before_expiry():
     assert gap[1] == date(2026, 10, 1)
 
 
-def test_option_gap_range_checked_range_skips():
+def test_recent_sessions_stay_open_without_a_bar():
     ct = "O:AAPL261120C00335000"
     end = date(2026, 11, 6)
     con = _options_con()
@@ -216,6 +221,17 @@ def test_option_gap_range_checked_range_skips():
     assert span is not None
     _progress(con)
     record_checked_range(con, "AAPL", ct, span[0], span[1], set())
+    assert option_gap_range(con, ct, end) == (date(2026, 11, 5), date(2026, 11, 6))
+
+
+def test_recent_sessions_are_done_when_the_bars_exist():
+    ct = "O:AAPL261120C00335000"
+    end = date(2026, 11, 6)
+    con = _options_con([(day.isoformat(), ct) for day in (date(2026, 11, 5), end)])
+    span = dte_bounds(date(2026, 11, 20), backfill_window_start(end), end)
+    assert span is not None
+    _progress(con)
+    record_checked_range(con, "AAPL", ct, span[0], span[1], {date(2026, 11, 5), end})
     assert option_gap_range(con, ct, end) is None
 
 
@@ -230,8 +246,10 @@ def test_record_checked_range_then_skip():
         "INSERT INTO options_empty_days VALUES (?, ?)",
         [ct, span[0]],
     )
-    record_checked_range(con, "AAPL", ct, span[0], span[1], {date(2026, 11, 4)})
-    assert option_gap_range(con, ct, end) is None
+    record_checked_range(
+        con, "AAPL", ct, span[0], span[1], {date(2026, 11, 4)}, as_of=end
+    )
+    assert option_gap_range(con, ct, end) == (date(2026, 11, 5), date(2026, 11, 6))
     assert con.execute("SELECT COUNT(*) FROM options_empty_days").fetchone()[0] == 0
     row = con.execute(
         """
@@ -242,7 +260,7 @@ def test_record_checked_range_then_skip():
         [ct],
     ).fetchone()
     assert row[0] == span[0]
-    assert row[1] == span[1]
+    assert row[1] == date(2026, 11, 4)
     assert row[2] == date(2026, 11, 4)
 
 
@@ -272,7 +290,7 @@ def test_legacy_empty_days_cover_the_dte_window():
     assert span is not None
     days = xnys_sessions(span[0], span[1])
     con.executemany("INSERT INTO options_empty_days VALUES (?, ?)", [(ct, day) for day in days])
-    assert option_gap_range(con, ct, end) is None
+    assert option_gap_range(con, ct, end) == (date(2026, 11, 5), date(2026, 11, 6))
 
 
 def test_ensure_contract_coverage_collapses_a_continuous_span():
@@ -316,6 +334,8 @@ def test_ensure_contract_coverage_collapses_a_continuous_span():
     )
     con.execute("INSERT INTO options_empty_days VALUES (?, ?)", [hole, date(2026, 11, 6)])
     ensure_contract_coverage(con)
+    assert con.execute("SELECT COUNT(*) FROM options_empty_days").fetchone()[0] == 2
+    collapse_legacy_empty_days(con)
     row = con.execute(
         """
         SELECT checked_from, checked_to, first_bar_date
@@ -327,18 +347,23 @@ def test_ensure_contract_coverage_collapses_a_continuous_span():
     assert row == (date(2026, 11, 5), date(2026, 11, 6), date(2026, 11, 6))
     left = con.execute("SELECT ticker, date FROM options_empty_days").fetchall()
     assert left == [(hole, date(2026, 11, 6))]
-    ensure_contract_coverage(con)
+    collapse_legacy_empty_days(con)
     assert con.execute("SELECT COUNT(*) FROM options_empty_days").fetchone()[0] == 1
 
 
 def test_underlying_needs_fetch_false_when_caught_up():
     ct = "O:AAPL261120C00335000"
     end = date(2026, 11, 6)
-    con = _underlying_con([(end, ct, "AAPL", date(2026, 11, 20))])
+    con = _underlying_con(
+        [
+            (date(2026, 11, 5), ct, "AAPL", date(2026, 11, 20)),
+            (end, ct, "AAPL", date(2026, 11, 20)),
+        ]
+    )
     span = dte_bounds(date(2026, 11, 20), backfill_window_start(end), end)
     assert span is not None
     _progress(con)
-    record_checked_range(con, "AAPL", ct, span[0], span[1], {end})
+    record_checked_range(con, "AAPL", ct, span[0], span[1], {date(2026, 11, 5), end})
     assert underlying_needs_fetch(con, "AAPL", end) is False
 
 
@@ -470,11 +495,19 @@ def _stock_con():
             low DOUBLE,
             close DOUBLE,
             volume DOUBLE,
+            close_raw DOUBLE,
             PRIMARY KEY (date, ticker)
         )
         """
     )
     return con
+
+
+def _insert_stock(con, day: date, close: float, raw: float | None = None) -> None:
+    con.execute(
+        "INSERT INTO stock_daily VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [day, "AAPL", close, close, close, close, 1.0, close if raw is None else raw],
+    )
 
 
 def _bar(day: date, close: float, ticker: str = "AAPL") -> dict:
@@ -493,10 +526,7 @@ def test_refresh_stock_history_stores_only_the_new_tail_when_overlap_matches():
     con = _stock_con()
     stored_days = [date(2026, 11, d) for d in (2, 3, 4, 5, 6, 9)]
     for day in stored_days:
-        con.execute(
-            "INSERT INTO stock_daily VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [day, "AAPL", 100.0, 100.0, 100.0, 100.0, 1.0],
-        )
+        _insert_stock(con, day, 100.0)
     calls = []
 
     def fetch(tickers, start, end):
@@ -527,10 +557,7 @@ def test_refresh_stock_history_repulls_when_adjusted_close_moves():
     con = _stock_con()
     stored_days = [date(2026, 11, d) for d in (2, 3, 4, 5, 6, 9)]
     for day in stored_days:
-        con.execute(
-            "INSERT INTO stock_daily VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [day, "AAPL", 100.0, 100.0, 100.0, 100.0, 1.0],
-        )
+        _insert_stock(con, day, 100.0)
     calls = []
     replaced = [_bar(day, 50.0) for day in stored_days]
     replaced.append(_bar(date(2026, 11, 10), 50.0))
@@ -556,6 +583,94 @@ def test_refresh_stock_history_repulls_when_adjusted_close_moves():
         "SELECT close FROM stock_daily WHERE date = ?", [date(2026, 11, 9)]
     ).fetchone()[0]
     assert close == 50.0
+
+
+def test_refresh_stock_history_repulls_when_raw_close_is_missing():
+    con = _stock_con()
+    _insert_stock(con, date(2026, 11, 6), 10.0, raw=float("nan"))
+    con.execute("UPDATE stock_daily SET close_raw = NULL")
+    calls = []
+
+    def fetch(tickers, start, end):
+        calls.append((list(tickers), start, end))
+        row = _bar(date(2026, 11, 6), 10.0)
+        row["close_raw"] = 150.0
+        return pd.DataFrame([row])
+
+    refresh_stock_history(con, ["AAPL"], date(2024, 9, 15), date(2026, 11, 10), fetch=fetch)
+    assert calls == [(["AAPL"], "2024-09-15", "2026-11-10")]
+    stored = con.execute("SELECT close, close_raw FROM stock_daily").fetchone()
+    assert stored == (10.0, 150.0)
+
+
+def test_window_closes_uses_the_raw_close():
+    con = _stock_con()
+    _insert_stock(con, date(2026, 11, 6), 10.0, raw=150.0)
+    closes = window_closes(con, "AAPL", date(2026, 11, 1), date(2026, 11, 6))
+    assert closes == {date(2026, 11, 6): 150.0}
+
+
+def test_stock_rows_keep_adjusted_close_and_raw_close():
+    index = pd.to_datetime(["2026-11-06"])
+    frame = pd.DataFrame(
+        {
+            ("ORLY", "Open"): [1500.0],
+            ("ORLY", "High"): [1510.0],
+            ("ORLY", "Low"): [1490.0],
+            ("ORLY", "Close"): [1500.0],
+            ("ORLY", "Adj Close"): [100.0],
+            ("ORLY", "Volume"): [20.0],
+        },
+        index=index,
+    )
+    rows = stock_rows_from_download(frame, ["ORLY"])
+    assert rows[0]["close_raw"] == 1500.0
+    assert rows[0]["close"] == 100.0
+    assert rows[0]["open"] == pytest.approx(100.0)
+
+
+def test_listing_expiry_floor_skips_expiries_that_are_already_filled():
+    end = date(2026, 11, 6)
+    window = backfill_window_start(end)
+    assert listing_expiry_floor({}, end) == window + timedelta(days=14)
+    from src.pull import ContractCoverage
+
+    old_span = dte_bounds(date(2026, 9, 18), window, end)
+    assert old_span is not None
+    filled = ContractCoverage(
+        expiry=date(2026, 9, 18),
+        checked_from=old_span[0],
+        checked_to=old_span[1],
+    )
+    still_open = ContractCoverage(expiry=date(2026, 12, 18))
+    assert listing_expiry_floor({"old": filled, "new": still_open}, end) == date(2026, 12, 18)
+    fresh_span = dte_bounds(date(2026, 12, 18), window, end)
+    assert fresh_span is not None
+    calendar = xnys_sessions(window, end)
+    caught_up = ContractCoverage(
+        expiry=date(2026, 12, 18),
+        stored=set(calendar[-2:]),
+        checked_from=fresh_span[0],
+        checked_to=fresh_span[1],
+    )
+    assert listing_expiry_floor({"now": caught_up}, end, sessions=calendar) == end
+
+
+def test_sealed_range_end_holds_the_last_two_sessions():
+    end = date(2026, 11, 6)
+    sessions = xnys_sessions(date(2026, 11, 2), end)
+    assert sealed_range_end(date(2026, 9, 21), end, set(), end, sessions) == date(2026, 11, 4)
+    assert (
+        sealed_range_end(
+            date(2026, 9, 21),
+            end,
+            {date(2026, 11, 5), end},
+            end,
+            sessions,
+        )
+        == end
+    )
+    assert sealed_range_end(end, end, set(), end, sessions) is None
 
 
 def test_contracts_for_history_uses_each_days_close():
@@ -637,6 +752,37 @@ def test_list_contracts_follows_next_url_without_extra_params(monkeypatch):
     )
     assert listed.ok is True
     assert {row["ticker"] for row in listed.contracts} == {"O:ONE", "O:TWO"}
+
+
+def test_list_contracts_can_raise_the_expiry_floor_and_stop_at_one_page(monkeypatch):
+    first = MagicMock()
+    first.ok = True
+    first.status_code = 200
+    first.json.return_value = {
+        "results": [{"ticker": "O:ONE", "strike_price": 100.0, "expiration_date": "2026-12-18"}],
+        "next_url": "https://api.polygon.io/v3/reference/options/contracts?cursor=abc",
+    }
+    calls = []
+
+    def fake(url, params=None, **kwargs):
+        calls.append((url, params))
+        return first
+
+    monkeypatch.setattr("src.pull.polygon_get", fake)
+    floor = date(2026, 12, 1)
+    listed = list_contracts_for_backfill(
+        "AAPL",
+        date(2024, 11, 13),
+        date(2026, 11, 6),
+        100.0,
+        120.0,
+        expiry_gte=floor,
+        max_pages=1,
+    )
+    assert calls[0][1]["expiration_date.gte"] == floor.isoformat()
+    assert calls[0][1]["expired"] == "true"
+    assert len(calls) == 1
+    assert [row["ticker"] for row in listed.contracts] == ["O:ONE"]
 
 
 @pytest.fixture

@@ -74,10 +74,25 @@ def compute_contract_ivs(con: duckdb.DuckDBPyConnection, as_of: str) -> None:
     if rows.empty:
         return
 
-    stocks = con.execute(
-        "SELECT ticker, close FROM stock_daily WHERE date = ?", [as_of]
-    ).fetchdf()
-    stock_map = dict(zip(stocks["ticker"], stocks["close"]))
+    if con.execute(
+        """
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'stock_daily' AND column_name = 'close_raw'
+        """
+    ).fetchone():
+        stocks = con.execute(
+            """
+            SELECT ticker, COALESCE(close_raw, close) AS spot
+            FROM stock_daily WHERE date = ?
+            """,
+            [as_of],
+        ).fetchdf()
+    else:
+        stocks = con.execute(
+            "SELECT ticker, close AS spot FROM stock_daily WHERE date = ?",
+            [as_of],
+        ).fetchdf()
+    stock_map = dict(zip(stocks["ticker"], stocks["spot"]))
 
     mkt = con.execute(
         "SELECT t_bill_3m FROM market_daily WHERE date = ?", [as_of]
