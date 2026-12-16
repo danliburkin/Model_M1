@@ -610,6 +610,60 @@ def test_window_closes_uses_the_raw_close():
     assert closes == {date(2026, 11, 6): 150.0}
 
 
+def test_get_db_clears_a_split_adjusted_close_raw_once(tmp_path, monkeypatch):
+    import settings
+    import src.pull as pull
+
+    monkeypatch.setattr(settings, "DB_PATH", tmp_path / "db.duckdb")
+    monkeypatch.setattr(pull, "_SCHEMA_APPLIED", False)
+    con = pull.get_db()
+    con.execute("DELETE FROM schema_note WHERE key = 'close_raw_undoes_splits'")
+    con.execute(
+        "INSERT INTO stock_daily (date, ticker, close, close_raw) VALUES (?, ?, ?, ?)",
+        [date(2025, 6, 2), "ORLY", 90.0, 100.0],
+    )
+    monkeypatch.setattr(pull, "_SCHEMA_APPLIED", False)
+    con = pull.get_db()
+    assert con.execute("SELECT close_raw FROM stock_daily").fetchone()[0] is None
+    con.execute("UPDATE stock_daily SET close_raw = 1500")
+    monkeypatch.setattr(pull, "_SCHEMA_APPLIED", False)
+    con = pull.get_db()
+    assert con.execute("SELECT close_raw FROM stock_daily").fetchone()[0] == 1500.0
+
+
+def test_chain_listing_keeps_the_earliest_completed_floor():
+    import duckdb
+
+    from src.pull import chain_listing_for, record_chain_listing
+
+    con = duckdb.connect(":memory:")
+    assert chain_listing_for(con, "AAPL") is None
+    record_chain_listing(con, "AAPL", date(2025, 1, 5), date(2026, 12, 15))
+    record_chain_listing(con, "AAPL", date(2026, 12, 1), date(2026, 12, 16))
+    assert chain_listing_for(con, "AAPL") == (date(2025, 1, 5), date(2026, 12, 16))
+
+
+def test_stock_rows_restore_the_pre_split_traded_close():
+    index = pd.to_datetime(["2025-06-02", "2025-06-03"])
+    frame = pd.DataFrame(
+        {
+            ("ORLY", "Open"): [100.0, 101.0],
+            ("ORLY", "High"): [102.0, 103.0],
+            ("ORLY", "Low"): [99.0, 100.0],
+            ("ORLY", "Close"): [100.0, 101.0],
+            ("ORLY", "Adj Close"): [90.0, 101.0],
+            ("ORLY", "Volume"): [1.0, 1.0],
+            ("ORLY", "Stock Splits"): [0.0, 15.0],
+        },
+        index=index,
+    )
+    rows = {row["date"]: row for row in stock_rows_from_download(frame, ["ORLY"])}
+    assert rows[date(2025, 6, 2)]["close_raw"] == 1500.0
+    assert rows[date(2025, 6, 3)]["close_raw"] == 101.0
+    assert rows[date(2025, 6, 2)]["close"] == 90.0
+    assert rows[date(2025, 6, 2)]["open"] == pytest.approx(90.0)
+
+
 def test_stock_rows_keep_adjusted_close_and_raw_close():
     index = pd.to_datetime(["2026-11-06"])
     frame = pd.DataFrame(
@@ -629,31 +683,48 @@ def test_stock_rows_keep_adjusted_close_and_raw_close():
     assert rows[0]["open"] == pytest.approx(100.0)
 
 
-def test_listing_expiry_floor_skips_expiries_that_are_already_filled():
-    end = date(2026, 11, 6)
-    window = backfill_window_start(end)
-    assert listing_expiry_floor({}, end) == window + timedelta(days=14)
+def test_listing_expiry_floor_stays_wide_until_a_full_chain_is_listed():
     from src.pull import ContractCoverage
 
-    old_span = dte_bounds(date(2026, 9, 18), window, end)
-    assert old_span is not None
-    filled = ContractCoverage(
-        expiry=date(2026, 9, 18),
-        checked_from=old_span[0],
-        checked_to=old_span[1],
-    )
-    still_open = ContractCoverage(expiry=date(2026, 12, 18))
-    assert listing_expiry_floor({"old": filled, "new": still_open}, end) == date(2026, 12, 18)
-    fresh_span = dte_bounds(date(2026, 12, 18), window, end)
-    assert fresh_span is not None
+    end = date(2026, 12, 15)
+    wide = backfill_window_start(end) + timedelta(days=14)
+    assert wide == date(2025, 1, 5)
+    window = backfill_window_start(end)
+    span = dte_bounds(date(2027, 1, 15), window, end)
+    assert span is not None
     calendar = xnys_sessions(window, end)
     caught_up = ContractCoverage(
-        expiry=date(2026, 12, 18),
+        expiry=date(2027, 1, 15),
         stored=set(calendar[-2:]),
-        checked_from=fresh_span[0],
-        checked_to=fresh_span[1],
+        checked_from=span[0],
+        checked_to=span[1],
     )
-    assert listing_expiry_floor({"now": caught_up}, end, sessions=calendar) == end
+    missing_recent = ContractCoverage(
+        expiry=date(2027, 1, 15),
+        stored=set(calendar[-4:-2]),
+        checked_from=span[0],
+        checked_to=span[1],
+    )
+    assert listing_expiry_floor({"live": caught_up}, end, sessions=calendar) == wide
+    assert listing_expiry_floor({"live": missing_recent}, end, sessions=calendar) == wide
+    assert (
+        listing_expiry_floor(
+            {"live": missing_recent},
+            end,
+            sessions=calendar,
+            listed_run_end=date(2026, 12, 1),
+        )
+        == date(2026, 12, 15)
+    )
+    assert (
+        listing_expiry_floor(
+            {"live": ContractCoverage(expiry=date(2026, 11, 1))},
+            end,
+            sessions=calendar,
+            listed_run_end=date(2026, 12, 1),
+        )
+        == date(2026, 11, 1)
+    )
 
 
 def test_sealed_range_end_holds_the_last_two_sessions():
@@ -745,6 +816,8 @@ def test_list_contracts_follows_next_url_without_extra_params(monkeypatch):
     assert params["strike_price.lte"] == 138.0
     assert params["expiration_date.gte"] == (window_start + timedelta(days=14)).isoformat()
     assert params["expiration_date.lte"] == (window_end + timedelta(days=60)).isoformat()
+    assert params["sort"] == "expiration_date"
+    assert params["order"] == "asc"
     assert "as_of" not in params
     assert calls[1] == (
         "https://api.polygon.io/v3/reference/options/contracts?cursor=abc",

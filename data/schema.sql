@@ -100,6 +100,13 @@ CREATE TABLE IF NOT EXISTS options_empty_days (
     PRIMARY KEY (ticker, date)
 );
 
+-- Written only after a name's selected contracts all returned HTTP 200.
+CREATE TABLE IF NOT EXISTS chain_listing (
+    ticker              VARCHAR     PRIMARY KEY,
+    listed_from_expiry  DATE,
+    run_end             DATE
+);
+
 CREATE TABLE IF NOT EXISTS pull_log (
     pulled_at       TIMESTAMP   NOT NULL,
     url             VARCHAR     NOT NULL,

@@ -50,9 +50,9 @@ python scripts/backfill.py --count-only 2>&1 | tee backfill-count.log
 python scripts/backfill.py 2>&1 | tee backfill.log
 ```
 
-`--probe` makes one listing request and reports whether `expired=true` was accepted. `--count-only` lists every name and logs how many contracts would be fetched. It does not request price bars. Run those two before a full backfill. A simulated weekly chain was on the order of a couple thousand contracts per name, which at 5 calls per minute is weeks for the whole index. The count log is the number to use.
+`--probe` makes one listing request for the full window, oldest expiries first. It reports `expired=true` as accepted only when a returned contract expires before the run date. `--count-only` lists every name and logs how many contracts would be fetched. It does not request price bars. A name whose full chain has not completed still lists from the start of the window, so the count includes expired contracts. Run those two before a full backfill. A simulated weekly chain was on the order of a couple thousand contracts per name, which at 5 calls per minute is weeks for the whole index. The count log is the number to use.
 
-Strikes are chosen from `stock_daily.close_raw`. `close` stays split- and dividend-adjusted for returns. The first backfill after this change re-downloads stock history so the raw closes exist.
+Strikes and IV use `stock_daily.close_raw`. Yahoo's `Close` is already split-adjusted, so `close_raw` multiplies later split ratios back in. `close` stays adjusted for splits and dividends, and is what returns use. The first backfill after this change re-downloads stock history where `close_raw` is still empty.
 
 It's resumable. Each contract stores one checked date range in `backfill_progress`, so you can kill it and pick up later. The last two sessions stay open until a bar is stored. A later run lists from the earliest expiry that still has a gap, rather than the whole window.
 

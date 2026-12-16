@@ -8,7 +8,8 @@ PRE-BUILD RATE LIMIT TEST (2026-05-24):
 - Conclusion: per-contract OHLCV pulls required. One day uses the nearest
   strikes and expiries. History lists expired contracts across the window,
   then keeps the ones that were near the money on a past session, using the
-  raw close. Progress is one checked range per contract in backfill_progress.
+  traded close. Yahoo's Close is already split-adjusted; later split ratios
+  are multiplied back in. Progress is one checked range per contract.
   The last two sessions stay open until a bar is stored.
 - Snapshot endpoints (Greeks/IV/OI): HTTP 403 on free tier — IV computed via BSM only.
 """
@@ -127,6 +128,35 @@ def get_db() -> duckdb.DuckDBPyConnection:
             """
         )
         con.execute("ALTER TABLE stock_daily ADD COLUMN IF NOT EXISTS close_raw DOUBLE")
+        con.execute(
+            """
+            CREATE TABLE IF NOT EXISTS chain_listing (
+                ticker              VARCHAR PRIMARY KEY,
+                listed_from_expiry  DATE,
+                run_end             DATE
+            )
+            """
+        )
+        con.execute(
+            """
+            CREATE TABLE IF NOT EXISTS schema_note (
+                key   VARCHAR PRIMARY KEY,
+                value VARCHAR
+            )
+            """
+        )
+        # close_raw written before split ratios were put back is the split-adjusted
+        # Close. Clear it once so the next stock refresh stores the traded price.
+        marked = con.execute(
+            "SELECT 1 FROM schema_note WHERE key = ?",
+            ["close_raw_undoes_splits"],
+        ).fetchone()
+        if marked is None:
+            con.execute("UPDATE stock_daily SET close_raw = NULL")
+            con.execute(
+                "INSERT INTO schema_note VALUES (?, ?)",
+                ["close_raw_undoes_splits", "1"],
+            )
         ensure_contract_coverage(con)
         _SCHEMA_APPLIED = True
     return con
@@ -268,24 +298,58 @@ def _frames_by_ticker(data: pd.DataFrame, tickers: list[str]) -> list[tuple[str,
     return frames
 
 
-def stock_rows_from_download(data: pd.DataFrame, tickers: list[str]) -> list[dict]:
-    """Adjusted OHLC plus the raw close.
+def _split_ratios(df: pd.DataFrame) -> list[tuple[date, float]]:
+    """Yahoo split ratios. 15.0 is a 15-for-1; 0 and 1 are not splits."""
+    if "Stock Splits" not in df.columns:
+        return []
+    splits: list[tuple[date, float]] = []
+    for idx, row in df.iterrows():
+        ratio = _yahoo_number(row.get("Stock Splits"))
+        if pd.isna(ratio) or ratio == 0 or ratio == 1:
+            continue
+        day = idx.date() if hasattr(idx, "date") else idx
+        splits.append((day, ratio))
+    return splits
 
-    Yahoo's unadjusted ``Close`` is the price option strikes are quoted against.
+
+def _traded_close(split_adjusted: float, day: date, splits: list[tuple[date, float]]) -> float:
+    """Undo splits that happen after ``day``.
+
+    With ``auto_adjust=False``, Yahoo's Close is already divided by later
+    split ratios. Multiplying those ratios back gives the price that was traded.
+    """
+    factor = 1.0
+    for split_day, ratio in splits:
+        if split_day > day:
+            factor *= ratio
+    return split_adjusted * factor
+
+
+def stock_rows_from_download(data: pd.DataFrame, tickers: list[str]) -> list[dict]:
+    """Adjusted OHLC plus the traded close.
+
     ``Adj Close`` stays in ``close`` for returns. Open, high, and low are scaled
-    by the same ratio so a split does not leave those columns on the old basis.
+    by adjusted ÷ Close so those columns stay on that basis. ``close_raw`` is
+    Close with later split ratios multiplied back in.
     """
     rows: list[dict] = []
     for ticker, df in _frames_by_ticker(data, tickers):
+        splits = _split_ratios(df)
         for idx, row in df.iterrows():
-            raw = _yahoo_number(row.get("Close"))
-            adjusted = _yahoo_number(row["Adj Close"]) if "Adj Close" in df.columns else raw
-            if pd.isna(raw):
-                raw = adjusted
+            yahoo_close = _yahoo_number(row.get("Close"))
+            if "Adj Close" in df.columns:
+                adjusted = _yahoo_number(row["Adj Close"])
+            else:
+                adjusted = yahoo_close
+            if pd.isna(yahoo_close):
+                yahoo_close = adjusted
             ratio = 1.0
-            if not pd.isna(raw) and raw != 0 and not pd.isna(adjusted):
-                ratio = adjusted / raw
+            if not pd.isna(yahoo_close) and yahoo_close != 0 and not pd.isna(adjusted):
+                ratio = adjusted / yahoo_close
             day = idx.date() if hasattr(idx, "date") else idx
+            traded = yahoo_close
+            if not pd.isna(yahoo_close):
+                traded = _traded_close(yahoo_close, day, splits)
 
             def scaled(name: str, factor: float = ratio) -> float:
                 value = _yahoo_number(row.get(name))
@@ -301,7 +365,7 @@ def stock_rows_from_download(data: pd.DataFrame, tickers: list[str]) -> list[dic
                     "high": scaled("High"),
                     "low": scaled("Low"),
                     "close": adjusted,
-                    "close_raw": raw,
+                    "close_raw": traded,
                     "volume": _yahoo_number(row.get("Volume")),
                 }
             )
@@ -309,7 +373,7 @@ def stock_rows_from_download(data: pd.DataFrame, tickers: list[str]) -> list[dic
 
 
 def fetch_stock_ohlcv(tickers: list[str], start: str, end: str) -> pd.DataFrame:
-    """Bulk download stock OHLCV via yfinance. ``close`` is adjusted, ``close_raw`` is not."""
+    """Bulk download stock OHLCV. ``close`` is adjusted; ``close_raw`` is the traded price."""
     log.info("Fetching stock OHLCV for %d tickers %s to %s", len(tickers), start, end)
     data = yf.download(
         tickers,
@@ -317,6 +381,7 @@ def fetch_stock_ohlcv(tickers: list[str], start: str, end: str) -> pd.DataFrame:
         end=(datetime.strptime(end, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d"),
         group_by="ticker",
         auto_adjust=False,
+        actions=True,
         progress=False,
         threads=True,
     )
@@ -894,15 +959,18 @@ def listing_expiry_floor(
     *,
     full_start: date | None = None,
     sessions: list[date] | None = None,
+    listed_run_end: date | None = None,
 ) -> date:
-    """Earliest expiry that still needs bars, or the run date when none do.
+    """Earliest expiry to request for one name.
 
-    A name with stored contracts does not list the whole two-year chain again.
-    Contracts with no expiry that still have a gap keep the wide floor.
+    Stored contracts on an existing database are only the chain that is alive
+    now. Until a full listing has completed (``listed_run_end``), the floor
+    stays at the start of the backfill window. After that it is the earlier of
+    the oldest expiry that still has a gap and 14 days after that run.
     """
     window_start = backfill_window_start(end, full_start)
     wide = window_start + timedelta(days=settings.MIN_DTE)
-    if not coverage:
+    if listed_run_end is None:
         return wide
     gapped: list[date] = []
     undated_gap = False
@@ -925,9 +993,59 @@ def listing_expiry_floor(
         gapped.append(cov.expiry)
     if undated_gap and not gapped:
         return wide
+    horizon = listed_run_end + timedelta(days=settings.MIN_DTE)
     if not gapped:
-        return end
-    return min(gapped)
+        return horizon
+    return min(min(gapped), horizon)
+
+
+def _ensure_chain_listing(con: duckdb.DuckDBPyConnection) -> None:
+    con.execute(
+        """
+        CREATE TABLE IF NOT EXISTS chain_listing (
+            ticker VARCHAR PRIMARY KEY,
+            listed_from_expiry DATE,
+            run_end DATE
+        )
+        """
+    )
+
+
+def chain_listing_for(
+    con: duckdb.DuckDBPyConnection, ticker: str
+) -> tuple[date | None, date | None] | None:
+    """``(listed_from_expiry, run_end)`` after a completed listing, else None."""
+    if not _table_exists(con, "chain_listing"):
+        return None
+    row = con.execute(
+        "SELECT listed_from_expiry, run_end FROM chain_listing WHERE ticker = ?",
+        [ticker],
+    ).fetchone()
+    if row is None:
+        return None
+    return _as_date(row[0]), _as_date(row[1])
+
+
+def record_chain_listing(
+    con: duckdb.DuckDBPyConnection,
+    ticker: str,
+    listed_from_expiry: date,
+    run_end: date,
+) -> None:
+    """Remember a listing whose selected contracts all returned HTTP 200."""
+    _ensure_chain_listing(con)
+    con.execute(
+        """
+        INSERT INTO chain_listing (ticker, listed_from_expiry, run_end)
+        VALUES (?, ?, ?)
+        ON CONFLICT (ticker) DO UPDATE SET
+            listed_from_expiry = LEAST(
+                chain_listing.listed_from_expiry, EXCLUDED.listed_from_expiry
+            ),
+            run_end = EXCLUDED.run_end
+        """,
+        [ticker, listed_from_expiry, run_end],
+    )
 
 
 def _stored_bar_dates(con: duckdb.DuckDBPyConnection, contract_ticker: str) -> set[date]:
@@ -1199,6 +1317,8 @@ def list_contracts_for_backfill(
             "expiration_date.lte": (
                 window_end + timedelta(days=settings.MAX_DTE)
             ).isoformat(),
+            "sort": "expiration_date",
+            "order": "asc",
             "limit": 1000,
         },
         log_rows=logs,

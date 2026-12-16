@@ -13,14 +13,54 @@ def test_probe_stops_when_the_listing_is_rejected(monkeypatch):
     import scripts.backfill as backfill
     from src.pull import ContractList
 
-    def fake(con, ticker, full_start, end, sessions, *, max_pages=None):
+    def fake(con, ticker, full_start, end, sessions, *, max_pages=None, full_window=False):
         assert ticker == "AAPL"
         assert max_pages == 1
+        assert full_window is True
         return ContractList([], True, False, 403, []), []
 
     monkeypatch.setattr(backfill, "_list_name", fake)
     code = backfill._probe(None, ["AAPL"], date(2024, 11, 13), date(2026, 11, 6), [])
     assert code == 1
+
+
+def test_probe_accepts_only_when_a_contract_expires_before_the_run(monkeypatch):
+    import scripts.backfill as backfill
+    from src.pull import ContractList
+
+    def live_only(*args, **kwargs):
+        return (
+            ContractList(
+                [{"ticker": "O:NEW", "expiration_date": "2027-01-15"}],
+                True,
+                True,
+                200,
+                [],
+            ),
+            [],
+        )
+
+    monkeypatch.setattr(backfill, "_list_name", live_only)
+    assert backfill._probe(None, ["AAPL"], date(2024, 12, 22), date(2026, 12, 15), []) == 1
+
+    def with_expired(*args, **kwargs):
+        assert kwargs["full_window"] is True
+        return (
+            ContractList(
+                [
+                    {"ticker": "O:OLD", "expiration_date": "2025-06-20"},
+                    {"ticker": "O:NEW", "expiration_date": "2027-01-15"},
+                ],
+                True,
+                True,
+                200,
+                [],
+            ),
+            [],
+        )
+
+    monkeypatch.setattr(backfill, "_list_name", with_expired)
+    assert backfill._probe(None, ["AAPL"], date(2024, 12, 22), date(2026, 12, 15), []) == 0
 
 
 def test_count_only_stops_after_a_rejected_listing(monkeypatch):
@@ -93,6 +133,24 @@ def _job(contract: str) -> WriteJob:
         range_end=date(2024, 9, 17),
         bar_dates={date(2024, 9, 16)},
     )
+
+
+def test_commit_response_records_a_completed_chain_listing(tmp_path, monkeypatch):
+    import settings
+    import src.pull as pull
+
+    monkeypatch.setattr(settings, "DB_PATH", tmp_path / "db.duckdb")
+    monkeypatch.setattr(pull, "_SCHEMA_APPLIED", False)
+    con = pull.get_db()
+    commit_response(
+        con,
+        WriteJob(
+            chain_ticker="AAPL",
+            listed_from_expiry=date(2025, 1, 5),
+            chain_run_end=date(2026, 12, 15),
+        ),
+    )
+    assert pull.chain_listing_for(con, "AAPL") == (date(2025, 1, 5), date(2026, 12, 15))
 
 
 def test_writer_commits_one_response_before_the_next(tmp_path, monkeypatch):
