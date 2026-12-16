@@ -10,7 +10,7 @@ import requests
 
 from panel.calendar import last_session_before, sessions_after
 from panel.collect import main
-from panel.db import connect, meta_set
+from panel.db import connect, meta_get, meta_set
 from panel.jobs import ensure
 from panel.massive import MassiveClient
 
@@ -67,7 +67,7 @@ def _paths(tmp_path, monkeypatch, today=TODAY):
 def _prepare(db, today=TODAY):
     con = connect(db)
     meta_set(con, "bar_mode", "massive")
-    meta_set(con, "last_refresh_session", last_session_before(today).isoformat())
+    meta_set(con, "last_refresh_session:a", last_session_before(today).isoformat())
     con.close()
     return db
 
@@ -107,6 +107,61 @@ def _statuses(db):
     ).fetchall()
     con.close()
     return rows
+
+
+def _empty_massive(monkeypatch):
+    def send(_url, _params, _headers):
+        return FakeResponse(200, {"results": []})
+
+    _install_massive(monkeypatch, send)
+
+
+def test_filtered_cycle_leaves_the_refresh_marker_unset(tmp_path, monkeypatch):
+    db, _holder = _paths(tmp_path, monkeypatch)
+    con = connect(db)
+    meta_set(con, "bar_mode", "massive")
+    con.close()
+    _empty_massive(monkeypatch)
+    code = main(
+        [
+            "--universe",
+            "a",
+            "--ticker",
+            "NVDA",
+            "--expiry",
+            "2025-06-20",
+            "--once",
+            "--pull-only",
+        ]
+    )
+    assert code == 0
+    con = connect(db)
+    assert meta_get(con, "last_refresh_session:a") is None
+    assert meta_get(con, "last_refresh_session") is None
+    con.close()
+
+
+def test_unfiltered_universe_a_sets_the_refresh_marker(tmp_path, monkeypatch):
+    db, _holder = _paths(tmp_path, monkeypatch)
+    con = connect(db)
+    meta_set(con, "bar_mode", "massive")
+    con.close()
+    _empty_massive(monkeypatch)
+    code = main(["--universe", "a", "--once", "--pull-only"])
+    assert code == 0
+    con = connect(db)
+    assert meta_get(con, "last_refresh_session:a") == last_session_before(TODAY).isoformat()
+    assert meta_get(con, "last_refresh_session") is None
+    con.close()
+
+
+def test_old_refresh_key_counts_as_due(tmp_path):
+    from panel.collect import refresh_due
+
+    con = connect(tmp_path / "panel.duckdb")
+    meta_set(con, "last_refresh_session", "2025-06-20")
+    assert refresh_due(con, "massive", date(2025, 6, 20), "a") is True
+    con.close()
 
 
 def test_max_minutes_stores_the_job_in_progress_and_stops(tmp_path, monkeypatch):

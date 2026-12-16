@@ -393,9 +393,13 @@ class Halt:
         self.calls = 0
 
 
-def refresh_due(con, mode: str, window_end: date) -> bool:
-    """True when the loop's cadence says to re-plan and refresh contracts."""
-    raw = meta_get(con, "last_refresh_session")
+def refresh_due(con, mode: str, window_end: date, universe: str) -> bool:
+    """True when this universe's last unfiltered cycle is old enough to re-plan.
+
+    The key is per universe. The old ``last_refresh_session`` key is ignored, so a
+    database that only has that key is due. A filtered cycle never writes the key.
+    """
+    raw = meta_get(con, f"last_refresh_session:{universe}")
     if not raw:
         return True
     last = date.fromisoformat(raw)
@@ -477,7 +481,7 @@ def run_cycle(
             print(f"{ticker} is not in universe {universe}")
             return _finish(con, halt, "error", 1)
         names = [ticker]
-    due = refresh_due(con, mode, window_end)
+    due = refresh_due(con, mode, window_end, universe)
     if due:
         for name in names:
             last = _last_stock(con, name)
@@ -577,7 +581,8 @@ def run_cycle(
     import_exported_bars(con, exports_pit)
     if due:
         queue_incremental(con, plans, mode)
-        meta_set(con, "last_refresh_session", window_end.isoformat())
+        if ticker is None and expiry is None:
+            meta_set(con, f"last_refresh_session:{universe}", window_end.isoformat())
         announce(names, len(plans), [job for job in runnable(con) if job.kind == "bars"])
 
     def run_bars(job):
