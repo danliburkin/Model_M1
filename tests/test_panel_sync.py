@@ -3,12 +3,14 @@
 import json
 import os
 import shutil
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import duckdb
 
-from panel.db import connect
+from panel.db import connect, log_call
+from panel.jobs import ensure, mark
 from panel.sync import SIZE_WARN_BYTES, main
 
 SENTINEL = "ROWVALUE-SHOULD-NOT-PRINT"
@@ -283,6 +285,51 @@ def test_export_exits_when_the_database_is_behind(tmp_path):
     assert _export(data, source, base) == 2
     after = sorted(path.name for path in (data / "deltas").iterdir() if not path.name.startswith(".tmp-"))
     assert after == before
+
+
+def test_calls_and_jobs_store_utc_wall_time(tmp_path, capsys):
+    previous = os.environ.get("TZ")
+    os.environ["TZ"] = "Asia/Jerusalem"
+    time.tzset()
+    try:
+        db = tmp_path / "panel.duckdb"
+        con = connect(db)
+        before = datetime.now(timezone.utc).replace(tzinfo=None)
+        log_call(con, "massive", "https://example.test/bar", 200, 1.0)
+        job_id = ensure(
+            con,
+            kind="bars",
+            underlying="NVDA",
+            expiry=date(2025, 6, 20),
+            payload='["O:NVDA"]',
+            span_start=date(2025, 3, 12),
+            span_end=date(2025, 6, 19),
+            source="massive",
+        )
+        mark(con, job_id, "ok")
+        after = datetime.now(timezone.utc).replace(tzinfo=None)
+        called_at, updated_at = con.execute(
+            "SELECT called_at, (SELECT updated_at FROM pull_job WHERE job_id = ?) FROM api_call",
+            [job_id],
+        ).fetchone()
+        con.close()
+        for stored in (called_at, updated_at):
+            assert before <= stored <= after
+            assert abs((stored - datetime.now().replace(tzinfo=None)).total_seconds()) > 3600
+        data = tmp_path / "data"
+        assert main(["seed", "--data-dir", str(data), "--db", str(db)]) == 0
+        manifest_path = next((data / "deltas").glob("*/manifest.json"))
+        payload = json.loads(manifest_path.read_text())
+        payload["created_at"] = (after + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        manifest_path.write_text(json.dumps(payload))
+        assert main(["status", "--data-dir", str(data), "--db", str(db)]) == 0
+        assert "warning: api_call rows are newer than the newest ingested delta" not in capsys.readouterr().out
+    finally:
+        if previous is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = previous
+        time.tzset()
 
 
 def test_status_warns_on_stale_delta_local_calls_and_size(tmp_path, monkeypatch, capsys):

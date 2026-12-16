@@ -27,6 +27,9 @@ def connect(path: Path | None = None) -> duckdb.DuckDBPyConnection:
     path = path or PANEL_DB
     path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path))
+    # TIMESTAMP stores the session wall time. Pin it so an aware UTC value
+    # is not rewritten in the machine's zone.
+    con.execute("SET TimeZone = 'UTC'")
     run_script(con, SCHEMA_PATH.read_text())
     return con
 
