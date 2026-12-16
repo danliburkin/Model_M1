@@ -1,0 +1,88 @@
+name: collect
+
+on:
+  schedule:
+    - cron: "37 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: massive-api-key
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    # Not ubuntu-slim: it stops every job at 15 minutes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      DATA_DIR: ${{ github.workspace }}/data-repo
+      DB: ${{ github.workspace }}/data/panel.duckdb
+      UNIVERSE: ${{ vars.PANEL_UNIVERSE || 'a' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: danliburkin/Model_M1-data
+          ssh-key: ${{ secrets.DATA_REPO_DEPLOY_KEY }}
+          path: data-repo
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: pip install requests duckdb python-dotenv exchange_calendars pandas
+
+      - name: Rebuild the database from the deltas
+        id: rebuild
+        run: |
+          python -m panel.sync ingest --data-dir "$DATA_DIR" --db "$DB"
+          cp "$DB" "$RUNNER_TEMP/base.duckdb"
+
+      - name: Collect
+        id: collect
+        timeout-minutes: 320
+        continue-on-error: true
+        env:
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+          ALPACA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY_ID }}
+          ALPACA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET_KEY }}
+        run: >-
+          python -m panel.collect --universe "$UNIVERSE" --once --pull-only
+          --max-minutes 300 --status-file "$RUNNER_TEMP/collect_status.json"
+
+      - name: Export the run's delta
+        if: always() && steps.rebuild.outcome == 'success'
+        env:
+          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
+        run: >-
+          python -m panel.sync export --data-dir "$DATA_DIR" --db "$DB"
+          --base "$RUNNER_TEMP/base.duckdb"
+          --status-file "$RUNNER_TEMP/collect_status.json"
+          --collector-outcome "$COLLECT_OUTCOME"
+
+      - name: Push the delta
+        if: always() && steps.rebuild.outcome == 'success'
+        working-directory: data-repo
+        run: |
+          git config user.name "m1-collector"
+          git config user.email "m1-collector@users.noreply.github.com"
+          # actions/checkout leaves a detached HEAD, and `git push origin HEAD` needs a branch.
+          git switch -C main
+          git add deltas
+          if git diff --cached --quiet; then
+            echo "No new delta"
+            exit 0
+          fi
+          git commit -m "Delta $(ls deltas | sort | tail -n 1)"
+          git push origin HEAD
+          du -sh deltas
+
+      - name: Mark the run failed when collection failed
+        if: steps.collect.outcome == 'failure'
+        run: exit 1
