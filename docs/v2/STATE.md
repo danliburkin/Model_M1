@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 1.
-- S1.1 is done. The builder continues at S1.2.
+- S1.2 is done. The builder continues at S1.3.
 
 ## Last task
-- 2026-12-18: S1.1. `v2/members.py` writes `member_day` for each NYSE session from 2011-01-03 through 2026-04-30 (one row per member; a rerun replaces the table). `python -m v2.checks membership` writes `docs/v2/checks/membership.md`: the first package change of each year 2012–2026, with the Nasdaq announcement column empty. Files: `v2/members.py`, `v2/checks.py`, `tests/test_members.py`, `tests/test_checks.py`, `docs/v2/checks/membership.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 50 passed.
+- 2026-12-18: S1.2. `v2/ciks.py` loads SEC `company_tickers.json` and `data/cik_manual.csv` into `cik_map`. A manual date range replaces the SEC row where they overlap. Member tickers that still have a gap are printed, one per line. Header-only templates: `data/cik_manual.csv` and `data/ticker_alias.csv`. Files: `v2/ciks.py`, `v2/cik_rows.py`, `v2/config.py`, `tests/test_ciks.py`, `tests/test_cik_rows.py`, `data/cik_manual.csv`, `data/ticker_alias.csv`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 59 passed.
 
 ## Next
-- S1.2 [AGENT] `v2/ciks.py` → `cik_map`, plus the template `data/cik_manual.csv` (ticker, valid_from, valid_to, cik, company, note) and the template `data/ticker_alias.csv`. Tests: the manual file overrides; unmapped tickers are listed.
+- S1.3 [AGENT] `v2/pull_stocks.py` (B§4 F4). Tests on fixture JSON: pagination, New York dates, raw and all, alias use, resume. `data/ticker_alias.csv` is not loaded yet; this task is the one that uses aliases.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 50 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 59 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -48,6 +48,12 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - `prev_date` and `next_date` are the previous and next stored sessions. The first row's `prev_date` and the last row's `next_date` are NULL. A date outside 2010-01-04 → 2026-04-30, including the holdout, is not stored.
 - A run removes session dates that are not in that calendar, then `INSERT OR REPLACE`. `calendar_job` does not call `http`. `job_log` gets one row per run: `args` is `start=2010-01-04 end=2026-04-30`, `status` is `ok` or `error`, `rows_written` is the session count (0 on error), times are naive UTC, and `note` is the error text or NULL.
 - The membership spot-check row is the first package change of each calendar year 2012–2026. Protocol §1.2 requires one change per year and does not say which. 2026's first change only adds VSNT on 2026-01-05; the package removes VSNT on 2026-01-09. The row stays the first change.
+- SEC `company_tickers.json` has no dates. Each ticker is stored from `MEMBER_START` with `valid_to` NULL, `origin` `sec_tickers`, `company` from `title`, and `cik` from `cik_str`. The ticker is stripped and uppercased. A repeated ticker keeps the last row.
+- Manual dates are `YYYY-MM-DD`. A blank `valid_to` is NULL. `note` is not a `cik_map` column, so it stays in the CSV. A manual range replaces SEC coverage on those calendar days, and the SEC row is cut around it. A ticker that is only in the manual file is stored as written. Overlapping manual ranges for one ticker raise, and `cik_map` is left as it was.
+- A run deletes `cik_map`, then inserts the resolved rows. `member_day` must already have rows. An empty table, or an empty `SEC_USER_AGENT`, raises before the request and does not delete `cik_map`. Unmapped means a member symbol with at least one membership day outside every stored range. Those symbols are printed one per line, sorted. No line means every membership day has a CIK.
+- `data/ticker_alias.csv` is a header-only template (`member_symbol`, `source`, `valid_from`, `query_symbol`, `valid_to`, `note`). `ciks` does not load it.
+- The CIK request is `GET {SEC_WWW}/files/company_tickers.json` with header `User-Agent` from `SEC_USER_AGENT`, source `sec`, pace `SEC_PACE_S`. `main()` loads dotenv. The value is not printed.
+- DuckDB 1.1.3 still enforces a primary key that was deleted in the same transaction, so the `cik_map` DELETE and INSERT each commit. If the INSERT fails, the table can be empty until the next successful run. A bad manual file is rejected before that DELETE.
 - `checks membership` reads the package change list, so the effective date is the package date and the file can be written before `member_day` exists. A rerun keeps a Nasdaq announcement already written for the same year and effective date.
 - `members` reads sessions from `session`. RUNBOOK runs `calendar_job` first. An empty window raises and does not delete `member_day`. The rows load in one INSERT from a DataFrame: DuckDB 1.1.3 `executemany` of this table takes about a minute, and a frame column of dtype `str` is rejected.
 
@@ -71,3 +77,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S0.6: `v2/ledger.py` appends one JSON line and does not rewrite earlier lines. 37 tests passed.
 - 2026-12-18 S0.7: `v2/calendar_job.py` writes XNYS sessions from 2010-01-04 through 2026-04-30. 43 tests passed.
 - 2026-12-18 S0.8: Stage 0 summary. Current stage set to 1. No code change. 43 tests passed.
+- 2026-12-18 S1.1: `member_day` for each session 2011-01-03 through 2026-04-30, and `checks membership` writes the 15 yearly changes. 50 tests passed.

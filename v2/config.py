@@ -15,6 +15,8 @@ FITS_PATH = ROOT / "research" / "fits.jsonl"
 CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
 CIK_MANUAL = DATA_DIR / "cik_manual.csv"
 TICKER_ALIAS = DATA_DIR / "ticker_alias.csv"
+# The manual file's note is for the owner. cik_map has no note column.
+CIK_MANUAL_COLUMNS = ("ticker", "valid_from", "valid_to", "cik", "company", "note")
 RESULTS_PATH = ROOT / "docs" / "v2" / "RESULTS.md"
 
 # Protocol §0. Nothing dated on or after the holdout is used.
