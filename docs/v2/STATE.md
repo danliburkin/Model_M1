@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 2.
-- S2.2 is done. `pull_rates` writes `treasury_curve`. Next is S2.3.
+- S2.3 is done. `export` rebuilds `research.duckdb`. Next is S2.4.
 
 ## Last task
-- 2026-12-18: S2.2. `v2/pull_rates.py` reads one Treasury par-yield CSV per `--years` year and stores the `3 Mo` column in `treasury_curve.bill_3m` as the published percent. Dates are `MM/DD/YYYY` and must fall in that year. The column is read by name. A missing `Date` or `3 Mo` column, a bad date, or a non-numeric `3 Mo` raises before that year's rows are deleted. An ok `job_log` row `year=YYYY` is skipped. Pace is 0. No STOP. Files: `v2/pull_rates.py`, `v2/rate_rows.py`, `v2/config.py`, `tests/test_pull_rates.py`, `tests/test_rate_rows.py`, `tests/test_config.py`, `tests/fixtures/treasury_2024.csv`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 175 passed.
+- 2026-12-18: S2.3. `v2/export.py` deletes `research.duckdb` and rebuilds it from raw rows dated before 2026-05-01, then adds `stock_day`, `dividend_yield` and `panel_day`. A kept option contract is copied when it has a copied bar; its expiry may be later. No STOP. Files: `v2/export.py`, `v2/sql/research_schema.sql`, `v2/sql/export.sql`, `v2/sql/views.sql`, `v2/config.py`, `tests/test_export.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 185 passed.
 
 ## Next
-- S2.3 [AGENT]. `v2/export.py`, `v2/sql/research_schema.sql`, `export.sql`, `views.sql` (BUILD §1.2, §4 F8). Tests: no row on or after 2026-05-01 in any research table; contracts without a copied bar are absent; `stock_day` and `dividend_yield` on a tiny database.
+- S2.4 [AGENT]. `v2/bs.py`. Tests: put–call parity; the round trip price → IV → price over a grid; no root returns None.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 175 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 185 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -83,6 +83,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - Resume is one `job_log` row per year, `args` `year=YYYY`. Status `ok` is skipped, including a header with no data rows. Status `error` is tried again. The parse runs before the delete, so a bad file leaves the stored year in place. The delete and the `INSERT OR REPLACE` are separate statements. If the insert fails, that year is empty until the next successful pull.
 - `--years` is required. A year outside 2023-2026, or a repeated year, raises before any request.
 - A date on or after 2026-05-01 in the 2026 CSV is stored in raw `treasury_curve`. Export (S2.3, §1.2) copies only rows before that date.
+- Export deletes `research.duckdb` and its `.wal`, then creates the file again. It prints `rows` and `last_date` per base table and does not write `job_log`. `http_log` and `job_log` are not copied.
+- A `session` `prev_date` or `next_date` on or after the holdout is stored as NULL, so 2026-04-30 remains. `ticker_alias` and `cik_map` with `valid_from` before the holdout are copied; a `valid_to` on or after it is cut to 2026-04-30; a blank `valid_to` stays NULL.
+- `option_bar` copies every bar before the holdout. `option_contract` is copied only when `kept` is true and a copied bar exists. `expiry` may be after 2026-04-30, so that table's printed last date can be the expiry.
+- `sec_filing` needs the UTC date in the first 10 characters of `acceptance_json` before the holdout, and `filing_date` and `report_date` null or before it. `sec_document` uses the New York date in the first 8 digits of `acceptance_header`. `sec_fact` needs `filed`, `start_date` and `end_date` all before the holdout. Unparsed acceptance is left out.
+- `stock_day` is one row per ticker and session with a raw or adjusted bar. Raw close, VWAP and volume come from `raw`. Adjusted close comes from `all`. `dollar_volume` is VWAP × volume. `log_return` is ln(adj_close / the previous session's adj_close), and is null when either close is missing or not positive.
+- `dividend_yield.q` sums `div_cash` on ex-dates in (t − 365 calendar days, t], each divided by the product of later `split_factor` values through t, then divides by the raw session VWAP. A factor that is null, not positive, or 1 is not a split. A split on the ex-date is not applied. No dividend gives q = 0. A missing or non-positive VWAP gives no row.
+- `panel_day` is `member_day` from `OPTION_START` through `OPTION_END`, with surface features, coverage, `member` true, and `is_day0` when a kept event has that `day0`. `eps_from_annual` is BOOLEAN.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -118,3 +125,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S1.5: `checks prices` writes `docs/v2/checks/prices.md`. 137 passed.
 - 2026-12-18 S1.7: CELG passes when 2019-11-20 is present; a later date is a stray row. Stage 1 summary. Current stage set to 2. 140 passed.
 - 2026-12-18 S2.1: `pull_options` writes `option_contract` and `option_bar`. April 2025 expiry is 2025-04-17. 157 passed.
+- 2026-12-18 S2.2: `pull_rates` stores the Treasury `3 Mo` yield in `treasury_curve`. 175 passed.

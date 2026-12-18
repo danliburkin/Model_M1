@@ -30,7 +30,7 @@ Current stage: **2**
 ## Stage 2: pilot (P§3.6, P§3.7)
 - [x] S2.1 [AGENT] `v2/pull_options.py` (B§4 F3). Tests on fixtures: expiry dates (2025-04-17 for April 2025, 2026-08-21 last), standard-contract filter with every drop reason, batching by 100, New York dates, resume.
 - [x] S2.2 [AGENT] `v2/pull_rates.py` (B§4 F6). Tests on a fixture CSV.
-- [ ] S2.3 [AGENT] `v2/export.py`, `v2/sql/research_schema.sql`, `export.sql`, `views.sql` (B§1.2, B§4 F8). Tests: no row on or after 2026-05-01 in any research table; contracts without a copied bar are absent; `stock_day` and `dividend_yield` on a tiny database.
+- [x] S2.3 [AGENT] `v2/export.py`, `v2/sql/research_schema.sql`, `export.sql`, `views.sql` (B§1.2, B§4 F8). Tests: no row on or after 2026-05-01 in any research table; contracts without a copied bar are absent; `stock_day` and `dividend_yield` on a tiny database.
 - [ ] S2.4 [AGENT] `v2/bs.py`. Tests: put–call parity; the round trip price → IV → price over a grid; no root returns None.
 - [ ] S2.5 [AGENT] `v2/surface.py` and `v2/sql/coverage.sql` (B§4 F9). Tests: filters; OTM rule; the two-each-side rule; NULL with status for outside_fit and no_bracket; exact interpolation when total variance is linear; the 36-of-60 eligibility rule.
 - [ ] S2.6 [AGENT] `v2/synthetic.py`: the recovery test of P§3.7 as a pytest test (pass within 0.001 with no noise, both smiles) and `python -m v2.synthetic` writing `docs/v2/checks/synthetic.md` (error distribution at 2.5% and 5% price noise, seed 0).
