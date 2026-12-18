@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 2.
-- S2.3 is done. `export` rebuilds `research.duckdb`. Next is S2.4.
+- S2.4 is done. `bs` prices a European call or put and inverts the price. Next is S2.5.
 
 ## Last task
-- 2026-12-18: S2.3. `v2/export.py` deletes `research.duckdb` and rebuilds it from raw rows dated before 2026-05-01, then adds `stock_day`, `dividend_yield` and `panel_day`. A kept option contract is copied when it has a copied bar; its expiry may be later. No STOP. Files: `v2/export.py`, `v2/sql/research_schema.sql`, `v2/sql/export.sql`, `v2/sql/views.sql`, `v2/config.py`, `tests/test_export.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 185 passed.
+- 2026-12-18: S2.4. `v2/bs.py` prices a European call or put (`C` or `P`) with a continuous dividend yield. `implied_vol` uses brentq on [0.01, 5] with xtol 1e-8, and returns None when the price is outside that bracket. `forward` is S·e^((r−q)T). No STOP. Files: `v2/bs.py`, `tests/test_bs.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 190 passed.
 
 ## Next
-- S2.4 [AGENT]. `v2/bs.py`. Tests: put–call parity; the round trip price → IV → price over a grid; no root returns None.
+- S2.5 [AGENT]. `v2/surface.py` and `v2/sql/coverage.sql`. Tests: filters; OTM rule; the two-each-side rule; NULL with status for outside_fit and no_bracket; exact interpolation when total variance is linear; the 36-of-60 eligibility rule.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 185 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 190 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -90,6 +90,10 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - `stock_day` is one row per ticker and session with a raw or adjusted bar. Raw close, VWAP and volume come from `raw`. Adjusted close comes from `all`. `dollar_volume` is VWAP × volume. `log_return` is ln(adj_close / the previous session's adj_close), and is null when either close is missing or not positive.
 - `dividend_yield.q` sums `div_cash` on ex-dates in (t − 365 calendar days, t], each divided by the product of later `split_factor` values through t, then divides by the raw session VWAP. A factor that is null, not positive, or 1 is not a split. A split on the ex-date is not applied. No dividend gives q = 0. A missing or non-positive VWAP gives no row.
 - `panel_day` is `member_day` from `OPTION_START` through `OPTION_END`, with surface features, coverage, `member` true, and `is_day0` when a kept event has that `day0`. `eps_from_annual` is BOOLEAN.
+- `bs` kind is `C` or `P`. Any other string raises ValueError. BUILD names `kind`; the option table stores those two letters.
+- `forward(spot, t_years, r, q)` is F = S·e^((r−q)T). BUILD names the function and §5.8 gives the formula, not the parameter order.
+- The standard normal CDF is `math.erf`. BUILD names `brentq` and does not name the CDF.
+- A price equal to the model price at 0.01 or at 5 returns that end. A price outside those two model prices returns None.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -126,3 +130,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S1.7: CELG passes when 2019-11-20 is present; a later date is a stray row. Stage 1 summary. Current stage set to 2. 140 passed.
 - 2026-12-18 S2.1: `pull_options` writes `option_contract` and `option_bar`. April 2025 expiry is 2025-04-17. 157 passed.
 - 2026-12-18 S2.2: `pull_rates` stores the Treasury `3 Mo` yield in `treasury_curve`. 175 passed.
+- 2026-12-18 S2.3: `export` rebuilds `research.duckdb` from raw rows before 2026-05-01, then `stock_day`, `dividend_yield` and `panel_day`. 185 passed.
