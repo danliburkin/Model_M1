@@ -14,7 +14,7 @@ Current stage: **0**
 - [x] S0.3 [AGENT] `pyproject.toml` for v2 (B§2.1, packages `v2`, `app`, `research`; pytest config) and a short README section "v2: how to run" pointing to RUNBOOK.md. Keep `tests/test_research_stage0.py` passing. Do not run pip: the packages are pre-installed and the sandbox has no network.
 - [x] S0.4 [AGENT] `v2/config.py`, `v2/db.py`, `v2/sql/raw_schema.sql` (B§1.1). Tests: the schema applies twice without error; every constant that comes from the protocol equals the protocol's value.
 - [x] S0.5 [AGENT] `v2/http.py`. Tests: pacing with a fake clock; retries on 429 and 5xx (at most 4 tries, 60 s wait on 429); `http_log` never stores a key or a token.
-- [ ] S0.6 [AGENT] `v2/ledger.py`. Tests: a record has the protocol commit, the code commit, the snapshot and the results; appending never rewrites earlier lines.
+- [x] S0.6 [AGENT] `v2/ledger.py`. Tests: a record has the protocol commit, the code commit, the snapshot and the results; appending never rewrites earlier lines.
 - [ ] S0.7 [AGENT] `v2/calendar_job.py` → `session` (B§4 F1). Tests: 2025-04-18 (Good Friday) absent; prev_date and next_date are correct around a holiday.
 - [ ] S0.8 [AGENT] Stage 0 summary in STATE.md. No STOP: continue with Stage 1.
 

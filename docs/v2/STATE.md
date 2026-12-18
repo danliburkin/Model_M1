@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 0.
-- S0.1–S0.5 are done. The builder continues at S0.6.
+- S0.1–S0.6 are done. The builder continues at S0.7.
 
 ## Last task
-- 2026-12-18: S0.5. `v2/http.py` provides `get_json` and `get_text`: per-source pacing, at most 4 tries, a 60 s wait on 429, no extra wait on 5xx, and one `http_log` row per try with the key and token removed. Files: `v2/http.py`, `v2/config.py`, `tests/test_http.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 33 passed.
+- 2026-12-18: S0.6. `v2/ledger.py` appends one JSON line with the protocol commit, the HEAD commit, a per-table snapshot (row count and last date), the results and the drop counts. Appending does not rewrite earlier lines. Files: `v2/ledger.py`, `tests/test_ledger.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 37 passed.
 
 ## Next
-- S0.6 [AGENT] `v2/ledger.py`. Tests: a record has the protocol commit, the code commit, the snapshot and the results; appending never rewrites earlier lines.
+- S0.7 [AGENT] `v2/calendar_job.py` → `session` (B§4 F1). Tests: 2025-04-18 (Good Friday) absent; prev_date and next_date are correct around a holiday.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 33 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 37 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -40,9 +40,14 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - `http_log` is a plain INSERT, one row per try. The logged URL drops the fragment and any query name containing key, token, secret, password or authorization, and replaces secret header values of length 8 or more with `REDACTED`. The outgoing request still sends the key. `User-Agent` is not a secret.
 - `n_items` is the list length, the `option_contracts` length, or the number of rows under `bars`. Any other JSON object counts as 1. Text counts as 1, or 0 when empty. Unparseable JSON logs NULL.
 - `HTTP_TIMEOUT_S` is 60. BUILD states no timeout.
+- `code_commit` is `git rev-parse HEAD`. Protocol §10 gives the git command only for the protocol commit.
+- `record(con, results, drop_counts)` builds one line. Keys: `protocol_commit`, `code_commit`, `snapshot`, `results`, `drop_counts` (reason → count, `{}` when omitted).
+- `snapshot` lists base tables in schema `main`, not views. `last_date` is the latest calendar date among DATE and TIMESTAMP columns, or null. Text columns such as `acceptance_json` are not parsed.
+- `append` writes one compact JSON line and does not read the file. The same function writes `fits.jsonl`. A non-finite float becomes null. Any other non-JSON value raises `TypeError`. `research/run_stage0.py` keeps its own writer so the Stage 0 line stays unchanged.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
+- BUILD §2.2 names `protocol_commit`, `code_commit`, `snapshot` and `append`. `record` is added so one call fills the protocol §10 line.
 
 ## Open problems and questions for the owner
 - (none yet)
@@ -55,3 +60,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-17 Bootstrap files written by Claude (BUILD, PLAN, STATE, AGENTS, prompt, ralph.sh, RUNBOOK, protocol draft).
 - 2026-12-18 S0.3: `pyproject.toml` for the v2 stack, README run section, `v2` and `app` package inits. 10 tests passed.
 - 2026-12-18 S0.4: `v2/config.py`, `v2/db.py` and `v2/sql/raw_schema.sql`. 20 tests passed.
+- 2026-12-18 S0.5: `v2/http.py` pacing, retries, and `http_log` without keys. 33 tests passed.
