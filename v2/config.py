@@ -13,6 +13,7 @@ RAW_SCHEMA = SQL_DIR / "raw_schema.sql"
 RESEARCH_SCHEMA = SQL_DIR / "research_schema.sql"
 EXPORT_SQL = SQL_DIR / "export.sql"
 VIEWS_SQL = SQL_DIR / "views.sql"
+COVERAGE_SQL = SQL_DIR / "coverage.sql"
 LEDGER_PATH = ROOT / "research" / "ledger.jsonl"
 FITS_PATH = ROOT / "research" / "fits.jsonl"
 CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
@@ -172,6 +173,16 @@ IV_MIN = 0.01
 IV_MAX = 5.0
 IV_XTOL = 1e-8
 ELIGIBLE_MIN = 36
+# BUILD F9. A solved IV and a kept smile store NULL, not a status word.
+STATUS_NO_SOLUTION = "no_solution"
+STATUS_TOO_FEW_POINTS = "too_few_points"
+STATUS_BAD_FIT = "bad_fit"
+STATUS_OUTSIDE_FIT = "outside_fit"
+STATUS_NO_BRACKET = "no_bracket"
+# filter_reason returns the first of these. The bar is not stored.
+FILTER_TRADES = "trades"
+FILTER_VWAP = "vwap"
+FILTER_STRIKE = "strike"
 CONTRACT_SIZE = 100
 STRIKE_STEP = 0.50
 # A cent price this close to a whole cent still counts as that cent.
