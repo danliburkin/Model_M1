@@ -183,6 +183,14 @@ SEC_PACE_S = 0.15
 # PLAN S0.5. No wait is stated for a 5xx response, so none is stored here.
 HTTP_MAX_TRIES = 4
 HTTP_WAIT_429_S = 60
+# BUILD states no timeout. A request should not wait forever.
+HTTP_TIMEOUT_S = 60
+# A logged URL drops any query name containing one of these words.
+# "authorization" is the Tiingo header, which carries the token.
+HTTP_SECRET_WORDS = ("key", "token", "secret", "password", "authorization")
+# Header values shorter than this are left alone, so words like "Token" stay.
+HTTP_SECRET_MIN_LENGTH = 8
+HTTP_REDACTED = "REDACTED"
 
 # Appendix A.
 ALPACA_TRADING = "https://paper-api.alpaca.markets"
