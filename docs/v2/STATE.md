@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 0.
-- S0.1–S0.6 are done. The builder continues at S0.7.
+- S0.1–S0.7 are done. The builder continues at S0.8.
 
 ## Last task
-- 2026-12-18: S0.6. `v2/ledger.py` appends one JSON line with the protocol commit, the HEAD commit, a per-table snapshot (row count and last date), the results and the drop counts. Appending does not rewrite earlier lines. Files: `v2/ledger.py`, `tests/test_ledger.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 37 passed.
+- 2026-12-18: S0.7. `v2/calendar_job.py` writes XNYS sessions from 2010-01-04 through 2026-04-30. `prev_date` and `next_date` are the neighboring sessions; 2025-04-18 (Good Friday) is absent. Files: `v2/calendar_job.py`, `tests/test_calendar_job.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 43 passed.
 
 ## Next
-- S0.7 [AGENT] `v2/calendar_job.py` → `session` (B§4 F1). Tests: 2025-04-18 (Good Friday) absent; prev_date and next_date are correct around a holiday.
+- S0.8 [AGENT] Stage 0 summary in STATE.md. No STOP: continue with Stage 1.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 37 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 43 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -44,6 +44,9 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - `record(con, results, drop_counts)` builds one line. Keys: `protocol_commit`, `code_commit`, `snapshot`, `results`, `drop_counts` (reason → count, `{}` when omitted).
 - `snapshot` lists base tables in schema `main`, not views. `last_date` is the latest calendar date among DATE and TIMESTAMP columns, or null. Text columns such as `acceptance_json` are not parsed.
 - `append` writes one compact JSON line and does not read the file. The same function writes `fits.jsonl`. A non-finite float becomes null. Any other non-JSON value raises `TypeError`. `research/run_stage0.py` keeps its own writer so the Stage 0 line stays unchanged.
+- `get_calendar` is called with `SESSION_START` and `SESSION_END`. The library default window is today minus 20 years through today plus 1 year, so a later run would otherwise drop 2010.
+- `prev_date` and `next_date` are the previous and next stored sessions. The first row's `prev_date` and the last row's `next_date` are NULL. A date outside 2010-01-04 → 2026-04-30, including the holdout, is not stored.
+- A run removes session dates that are not in that calendar, then `INSERT OR REPLACE`. `calendar_job` does not call `http`. `job_log` gets one row per run: `args` is `start=2010-01-04 end=2026-04-30`, `status` is `ok` or `error`, `rows_written` is the session count (0 on error), times are naive UTC, and `note` is the error text or NULL.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -61,3 +64,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S0.3: `pyproject.toml` for the v2 stack, README run section, `v2` and `app` package inits. 10 tests passed.
 - 2026-12-18 S0.4: `v2/config.py`, `v2/db.py` and `v2/sql/raw_schema.sql`. 20 tests passed.
 - 2026-12-18 S0.5: `v2/http.py` pacing, retries, and `http_log` without keys. 33 tests passed.
+- 2026-12-18 S0.6: `v2/ledger.py` appends one JSON line and does not rewrite earlier lines. 37 tests passed.
