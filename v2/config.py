@@ -226,6 +226,12 @@ TIINGO = "https://api.tiingo.com"
 SEC_DATA = "https://data.sec.gov"
 SEC_WWW = "https://www.sec.gov"
 TREASURY_URL = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}"
+# F6 states no wait. A 429 still waits HTTP_WAIT_429_S inside http.py.
+TREASURY_PACE_S = 0
+TREASURY_SOURCE = "treasury"
+# Appendix A. The other tenors move, so the pull reads these names.
+TREASURY_DATE_COLUMN = "Date"
+TREASURY_BILL_COLUMN = "3 Mo"
 
 ALPACA_KEY_ENV = "ALPACA_API_KEY_ID"
 ALPACA_SECRET_ENV = "ALPACA_API_SECRET_KEY"

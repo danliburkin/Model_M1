@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 2.
-- S2.1 is done. `pull_options` writes `option_contract` and `option_bar`. Next is S2.2.
+- S2.2 is done. `pull_rates` writes `treasury_curve`. Next is S2.3.
 
 ## Last task
-- 2026-12-18: S2.1. `v2/pull_options.py` lists inactive contracts for each underlying and monthly expiry, keeps a standard contract (symbol shape, root, size 100, strike on the $0.50 grid), and pulls daily bars for the kept ones in batches of 100. April 2025's expiry is 2025-04-17. The default window's last expiry is 2026-08-21. The bar date is the New York date. An ok `job_log` row per underlying and expiry is skipped on a rerun. No STOP. Files: `v2/pull_options.py`, `v2/option_expiry.py`, `v2/option_rows.py`, `v2/option_batch.py`, `v2/calendar_job.py`, `v2/stock_rows.py`, `v2/config.py`, `tests/test_pull_options.py`, `tests/test_option_expiry.py`, `tests/test_option_rows.py`, `tests/test_option_batch.py`, `tests/test_calendar_job.py`, `tests/test_config.py`, `tests/fixtures/alpaca_option_contracts.json`, `tests/fixtures/alpaca_option_bars.json`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 157 passed.
+- 2026-12-18: S2.2. `v2/pull_rates.py` reads one Treasury par-yield CSV per `--years` year and stores the `3 Mo` column in `treasury_curve.bill_3m` as the published percent. Dates are `MM/DD/YYYY` and must fall in that year. The column is read by name. A missing `Date` or `3 Mo` column, a bad date, or a non-numeric `3 Mo` raises before that year's rows are deleted. An ok `job_log` row `year=YYYY` is skipped. Pace is 0. No STOP. Files: `v2/pull_rates.py`, `v2/rate_rows.py`, `v2/config.py`, `tests/test_pull_rates.py`, `tests/test_rate_rows.py`, `tests/test_config.py`, `tests/fixtures/treasury_2024.csv`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 175 passed.
 
 ## Next
-- S2.2 [AGENT]. `v2/pull_rates.py` (BUILD §4 F6). Tests on a fixture CSV.
+- S2.3 [AGENT]. `v2/export.py`, `v2/sql/research_schema.sql`, `export.sql`, `views.sql` (BUILD §1.2, §4 F8). Tests: no row on or after 2026-05-01 in any research table; contracts without a copied bar are absent; `stock_day` and `dividend_yield` on a tiny database.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 157 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 175 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -78,6 +78,11 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - Expiries come from the XNYS calendar (`sessions_covering`), including dates after 2026-04-30, and are not written into `session`. The list is clipped to `EXPIRY_FIRST`..`EXPIRY_LAST` and to [start + 7 days, end + 120 days]. Those 7 and 120 are `OPTION_LIST_LAG_DAYS`, `OPTION_LIST_LEAD_DAYS` and `OPTION_BAR_LOOKBACK_DAYS`, not `MIN_DAYS` or `MAX_DAYS`. Bars are clipped to the command window, `OPTION_START`..`OPTION_END`, and [E − 120 days, E − 1 day].
 - Resume skips an ok `job_log` row `underlying=<U> expiry=<E>`. The date window is not part of the key. `rows_written` is the number of option bars. This job does not read `ticker_alias` and does not send `feed` or `adjustment`. Contract and bar pages both send `page_token` set to the previous `next_page_token`. Status is `inactive`. Pace is `ALPACA_PACE_S` (0).
 - `sessions_covering` reads the calendar's own sessions, so a closed start such as 2023-12-25 does not raise. `session_dates` is unchanged and still requires its endpoints to lie inside that calendar.
+- F6 states no Treasury wait, so `TREASURY_PACE_S` is 0. A 429 still waits 60 s. There is no API key and no User-Agent, and `main()` does not load dotenv.
+- The CSV is read by the header names `Date` and `3 Mo`. Extra tenors are ignored. Quotes and a leading BOM are accepted. A date must be `MM/DD/YYYY` and must fall in the requested year. The last copy of a date wins. `bill_3m` stays the published percent; r = 2·ln(1 + y/200) is §5.6 and is not applied here. A blank, `N/A`, or any non-finite `3 Mo` raises `RuntimeError` (`format differs`). That is the F6 stop when the live file is not the Appendix A shape.
+- Resume is one `job_log` row per year, `args` `year=YYYY`. Status `ok` is skipped, including a header with no data rows. Status `error` is tried again. The parse runs before the delete, so a bad file leaves the stored year in place. The delete and the `INSERT OR REPLACE` are separate statements. If the insert fails, that year is empty until the next successful pull.
+- `--years` is required. A year outside 2023-2026, or a repeated year, raises before any request.
+- A date on or after 2026-05-01 in the 2026 CSV is stored in raw `treasury_curve`. Export (S2.3, §1.2) copies only rows before that date.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -88,6 +93,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - Protocol §2.4 names `docs/price_source_check.md` and says to save each response. The check file is `docs/v2/checks/prices.md` (BUILD F2, PLAN, RUNBOOK). Each request is listed as the URL without a key, the status and the row count (F2.5). The response body is not copied in.
 - RUNBOOK §6.1 says the price command writes three checks. F2 also lists the feed, so `prices.md` has four.
 - Protocol §2.4.3 requires CELG history up to its last session in 2019 and does not mention a later row. PLAN S1.7 PASSes when 2019-11-20 is present and lists later rows as stray.
+- F6 says store `3 Mo` per date and does not mention the holdout. Dates on or after 2026-05-01 are stored in raw `treasury_curve`. Protocol §0 keeps them out of tables used for fitting, scoring or inspection; BUILD §1.2 drops them at export.
 
 ## Open problems and questions for the owner
 - (none yet)
@@ -111,3 +117,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S1.4: `pull_tiingo` writes `tiingo_daily` with aliases, UTC dates and resume. 112 tests passed.
 - 2026-12-18 S1.5: `checks prices` writes `docs/v2/checks/prices.md`. 137 passed.
 - 2026-12-18 S1.7: CELG passes when 2019-11-20 is present; a later date is a stray row. Stage 1 summary. Current stage set to 2. 140 passed.
+- 2026-12-18 S2.1: `pull_options` writes `option_contract` and `option_bar`. April 2025 expiry is 2025-04-17. 157 passed.
