@@ -147,7 +147,7 @@ erDiagram
 ### 2.1 Stack (approved)
 
 - **Language:** Python 3.11+.
-- **Database:** DuckDB.
+- **Database:** DuckDB, pinned `duckdb==1.1.3`. The owner's laptop CPU has no AVX, and DuckDB 2.x crashes on import (seen 2026-12-18); the `panel` branch used 1.1.3 on the same laptop.
 - **Libraries:** pandas, numpy, scipy, statsmodels, scikit-learn, requests.
   - Pin `scikit-learn>=1.4,<1.14`. The protocol's `LogisticRegression(C=1.0)` is deprecated from 1.10 (with `alpha = 1/C` as the equivalent) and removed in 1.14. The warning was seen running the Stage 0 tests on 2026-12-17.
 - **GUI:** streamlit, plotly.

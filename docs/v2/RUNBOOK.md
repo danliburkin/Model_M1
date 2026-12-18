@@ -63,7 +63,7 @@ python3 --version          # must be 3.11 or newer
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-pip install pytest duckdb pandas numpy scipy statsmodels "scikit-learn>=1.4,<1.14" requests \
+pip install pytest duckdb==1.1.3 pandas numpy scipy statsmodels "scikit-learn>=1.4,<1.14" requests \
   python-dotenv exchange_calendars streamlit plotly \
   "nasdaq-100-ticker-history @ git+https://github.com/jmccarrell/n100tickers@4ce85254b67f27540abedbb93a109687eafe39f0"
 python -m pytest -q        # Stage 0 tests: all should pass

@@ -41,3 +41,4 @@ Read first: `docs/v2/STATE.md`, then `docs/v2/PLAN.md`. Spec: `docs/v2/BUILD.md`
 
 ## Learnings
 <!-- Append short durable facts: a library quirk, an API detail, a test trick. One line each, with the date. -->
+- 2026-12-18: the owner's laptop CPU has no AVX. DuckDB is pinned to 1.1.3; 2.x crashes on import. Keep the pin in pyproject.toml.
