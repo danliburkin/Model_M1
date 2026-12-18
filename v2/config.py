@@ -65,6 +65,10 @@ DELISTED_REQUEST_END = date(2019, 12, 31)
 MIN_TRADES = 10
 MIN_VWAP = 0.10
 SMILE_ABS_Z = 1.5
+# BUILD §9.1 draws z from −SMILE_ABS_Z to +SMILE_ABS_Z. The step is not named.
+SURFACE_Z_STEP = 0.1
+# Points on the fitted smile, both ends included. Odd, so a symmetric smile has a middle point.
+SMILE_CURVE_POINTS = 41
 MIN_SIDE_STRIKES = 2
 SKEW_Z = 0.674
 DAYS_30 = 30

@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 2.
-- S2.7 is done. `python -m v2.checks pilot-pick` prints the median member. `python -m v2.checks pilot` writes `docs/v2/checks/pilot.md`. Next is S2.8.
+- S2.8 is done. `streamlit run app/gui.py` opens the Surface page. Stopped for S2.9 [DAN]. `.ralph/STOP` is waiting for the owner.
 
 ## Last task
-- 2026-12-18: S2.7. Ranked members on 2025-01-31 by January raw dollar volume and took index floor(n/2). The pilot check reports usable share, smiles, feature statuses, bar drops and contracts not kept. No STOP. Files: `v2/pilot_rank.py`, `v2/pilot_counts.py`, `v2/pilot_drops.py`, `v2/pilot_report.py`, `v2/checks.py`, `v2/surface_points.py`, `v2/surface.py`, `v2/config.py`, `tests/test_pilot_rank.py`, `tests/test_pilot_counts.py`, `tests/test_pilot_drops.py`, `tests/test_pilot_report.py`, `tests/pilot_db.py`, `tests/test_surface.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 228 passed.
+- 2026-12-19: S2.8. Surface page: ticker, session slider, 3D IV of kept smiles, one smile chart per expiry, and the feature table. A NULL status is shown as kept. Files: `app/gui.py`, `app/surface_figures.py`, `app/surface_query.py`, `v2/config.py`, `tests/test_gui.py`, `tests/test_surface_figures.py`, `tests/test_surface_query.py`, `tests/surface_db.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 239 passed.
 
 ## Next
-- S2.8 [AGENT]. `app/gui.py`, Surface page (B§9.1). Tests on the figure-building functions with a tiny database. Then STOP for S2.9.
+- S2.9 [DAN]. Run the pilot (RUNBOOK §6.2). Look at the Surface page. Decide: proceed, or one amendment of protocol §3 before any outcome. Write the decision in STATE.md. Remove `.ralph/STOP`.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 228 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-19: `python -m pytest -q` — 239 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -102,6 +102,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - `dividend_in_window` is an ex-date in (t, expiry] whose `div_cash` is not null and not zero.
 - Synthetic chains use spot 100, r = 0 and q = 0, so the forward equals the spot, and every contract has volume 1. Strikes run from 88 to 112 in steps of 2. Expiries are exactly 30 and 60 calendar days, so each feature is read from one fit. The 60-day smile keeps b and c and adds SYNTHETIC_TERM to the level. Price noise multiplies the model price by a uniform factor from 1−ε up to but not including 1+ε. Each smile and each noise level restarts numpy Generator seed 0. Error is recovered minus true. The report gives the sample standard deviation and percentiles 5, 25, 50, 75 and 95 over 400 draws. A NULL feature is counted as failed and left out of that distribution.
 - `pilot-pick` reads raw `member_day` and raw Alpaca bars, because RUNBOOK runs it before export. `checks pilot` reads research. January dollar volume is raw VWAP × volume on sessions from 2025-01-01 through 2025-01-31. No bar counts as 0. Ties break by ticker. The index is floor(n/2). Usable share is `coverage` over the pilot sessions; a day with no coverage row is not usable. A NULL feature status is shown as kept. Bar drops follow `bar_skip` (days, market, trades, vwap, strike, otm). `no_solution` is read from `option_iv`. Contract drops are `kept = false` with expiry from the pilot start plus 7 days through the pilot end plus 120 days. An `EXPLAIN (owner` line is kept.
+- `SURFACE_Z_STEP` is 0.1 and `SMILE_CURVE_POINTS` is 41. BUILD §9.1 names the z window and not the step. The smile x-axis is k = ln(K/F). The line is a + b·k + c·k² from k_min to k_max. A NULL status is shown as kept. The table is ATM30, SKEW30, TERM, ATM60 and status. The slider starts on the latest feature session. A rejected smile is still a chart. The 3D chart uses only kept smiles. Queries stay cached for the Streamlit session; restart the app after a new surface run. The page does not show returns, realized variance, labels or CARs.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -113,6 +114,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - RUNBOOK §6.1 says the price command writes three checks. F2 also lists the feed, so `prices.md` has four.
 - Protocol §2.4.3 requires CELG history up to its last session in 2019 and does not mention a later row. PLAN S1.7 PASSes when 2019-11-20 is present and lists later rows as stray.
 - F6 says store `3 Mo` per date and does not mention the holdout. Dates on or after 2026-05-01 are stored in raw `treasury_curve`. Protocol §0 keeps them out of tables used for fitting, scoring or inspection; BUILD §1.2 drops them at export.
+- BUILD §9.1 asks for a 3D surface. One kept smile has no second expiry, so that day is a 3D line with gaps outside the fit. Two or more kept smiles are a surface.
 
 ## Open problems and questions for the owner
 - (none yet)
@@ -142,3 +144,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S2.4: `bs` prices a European call or put and inverts it. 190 passed.
 - 2026-12-18 S2.5: surface writes option_iv, smile_fit, surface_feature and coverage. 203 passed.
 - 2026-12-18 S2.6: synthetic recovery within 0.001, and the noise report. 211 passed.
+- 2026-12-18 S2.7: pilot-pick ranks the median member; checks pilot writes pilot.md. 228 passed.
