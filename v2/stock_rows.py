@@ -71,7 +71,7 @@ def rows_from(pages: list, batch: list[tuple]) -> list[tuple]:
         by_query.setdefault(item[1], []).append(item)
     kept = {}
     for page in pages:
-        for query, series in _series(page).items():
+        for query, series in bar_series(page).items():
             for item in by_query.get(query, []):
                 for bar in series:
                     row = _row(item, bar)
@@ -85,7 +85,7 @@ def _batch_key(key: tuple):
     return (config.ADJUSTMENTS.index(adjustment), start, end)
 
 
-def _series(page: object) -> dict:
+def bar_series(page: object) -> dict:
     if not isinstance(page, dict):
         raise RuntimeError("Alpaca bars response is not an object")
     bars = page.get("bars")
@@ -111,17 +111,17 @@ def _row(item: tuple, bar: object):
         item[0],
         day,
         item[2],
-        _num(bar, "o"),
-        _num(bar, "h"),
-        _num(bar, "l"),
-        _num(bar, "c"),
-        _num(bar, "v"),
-        _num(bar, "vw"),
-        _trades(bar),
+        bar_number(bar, "o"),
+        bar_number(bar, "h"),
+        bar_number(bar, "l"),
+        bar_number(bar, "c"),
+        bar_number(bar, "v"),
+        bar_number(bar, "vw"),
+        bar_trades(bar),
     )
 
 
-def _num(bar: dict, key: str) -> float:
+def bar_number(bar: dict, key: str) -> float:
     value = bar.get(key)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise RuntimeError(f"Alpaca bar is missing {key}")
@@ -131,8 +131,8 @@ def _num(bar: dict, key: str) -> float:
     return number
 
 
-def _trades(bar: dict) -> int:
-    number = _num(bar, "n")
+def bar_trades(bar: dict) -> int:
+    number = bar_number(bar, "n")
     if number != int(number):
         raise RuntimeError("Alpaca bar n is not a whole number")
     return int(number)

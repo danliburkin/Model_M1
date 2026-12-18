@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 2.
-- S1.7 is done. CELG passes with a row on 2019-11-20; a later date is a stray row. Next is S2.1.
+- S2.1 is done. `pull_options` writes `option_contract` and `option_bar`. Next is S2.2.
 
 ## Last task
-- 2026-12-18: S1.7. Replaced the 19–21 November window with `DELISTED_LAST_SESSION` 2019-11-20. PASS needs at least 100 rows and a row on that session. Later dates are listed as stray rows. Rewriting `prices.md` keeps lines that start with `EXPLAIN (owner` under the same heading. The 19–21 November decision is superseded. Stage 1 summary written. Current stage set to 2. No STOP. Files: `v2/config.py`, `v2/price_rules.py`, `v2/price_report.py`, `v2/price_checks.py`, `tests/test_price_rules.py`, `tests/test_price_checks.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 140 passed.
+- 2026-12-18: S2.1. `v2/pull_options.py` lists inactive contracts for each underlying and monthly expiry, keeps a standard contract (symbol shape, root, size 100, strike on the $0.50 grid), and pulls daily bars for the kept ones in batches of 100. April 2025's expiry is 2025-04-17. The default window's last expiry is 2026-08-21. The bar date is the New York date. An ok `job_log` row per underlying and expiry is skipped on a rerun. No STOP. Files: `v2/pull_options.py`, `v2/option_expiry.py`, `v2/option_rows.py`, `v2/option_batch.py`, `v2/calendar_job.py`, `v2/stock_rows.py`, `v2/config.py`, `tests/test_pull_options.py`, `tests/test_option_expiry.py`, `tests/test_option_rows.py`, `tests/test_option_batch.py`, `tests/test_calendar_job.py`, `tests/test_config.py`, `tests/fixtures/alpaca_option_contracts.json`, `tests/fixtures/alpaca_option_bars.json`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 157 passed.
 
 ## Next
-- S2.1 [AGENT]. `v2/pull_options.py` (BUILD §4 F3). Tests on fixtures: expiry dates (2025-04-17 for April 2025, 2026-08-21 last), standard-contract filter with every drop reason, batching by 100, New York dates, resume.
+- S2.2 [AGENT]. `v2/pull_rates.py` (BUILD §4 F6). Tests on a fixture CSV.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 140 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 157 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -74,6 +74,10 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 (owner, membership spot-check, docs/v2/checks/membership.md): one mismatch. The package moves LMCA out and STRZA in on 2013-01-15; the companies traded under the new symbols from 2013-01-14. Kept as pinned (one member, one session); no override.
 - 2026-12-18 (owner): the package keys members by ticker, so one ticker can name different securities on different dates: LMCA (old Liberty Media until 2013-01-11; the spun-off Liberty Media later), FOXA and FOX (Twenty-First Century Fox until 2019-03-18; Fox Corporation from 2019-03-19), GOOG (Class A until 2014-04-02; Class C from 2014-04-03). LMCA and FOX join the reused-ticker list for S3.2. S3.0 to S3.2 must map member tickers to securities by date.
 - 2026-12-18 (owner): VSNT (2026-01-05) is consistent with Versant's 8-K and the Nasdaq-100 spin-off rule; no Nasdaq notice found. Accepted: four sessions as a member.
+- Option drop reasons, first failure only, in F3.3 order: `symbol`, `root_symbol`, `size`, `strike`. A strike is on the $0.50 grid when its cent price is within `STRIKE_CENT_TOLERANCE` (1e-4) of a multiple of 50. `call` and `put` are stored as `C` and `P`. `style` is not a filter. The stored underlying is the requested symbol. `expiration_date` must equal that expiry or the pair raises. Symbol and root are uppercased.
+- Expiries come from the XNYS calendar (`sessions_covering`), including dates after 2026-04-30, and are not written into `session`. The list is clipped to `EXPIRY_FIRST`..`EXPIRY_LAST` and to [start + 7 days, end + 120 days]. Those 7 and 120 are `OPTION_LIST_LAG_DAYS`, `OPTION_LIST_LEAD_DAYS` and `OPTION_BAR_LOOKBACK_DAYS`, not `MIN_DAYS` or `MAX_DAYS`. Bars are clipped to the command window, `OPTION_START`..`OPTION_END`, and [E − 120 days, E − 1 day].
+- Resume skips an ok `job_log` row `underlying=<U> expiry=<E>`. The date window is not part of the key. `rows_written` is the number of option bars. This job does not read `ticker_alias` and does not send `feed` or `adjustment`. Contract and bar pages both send `page_token` set to the previous `next_page_token`. Status is `inactive`. Pace is `ALPACA_PACE_S` (0).
+- `sessions_covering` reads the calendar's own sessions, so a closed start such as 2023-12-25 does not raise. `session_dates` is unchanged and still requires its endpoints to lie inside that calendar.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -106,3 +110,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S1.3: `pull_stocks` writes `alpaca_stock_bar` with pages, New York dates, aliases and resume. 87 tests passed.
 - 2026-12-18 S1.4: `pull_tiingo` writes `tiingo_daily` with aliases, UTC dates and resume. 112 tests passed.
 - 2026-12-18 S1.5: `checks prices` writes `docs/v2/checks/prices.md`. 137 passed.
+- 2026-12-18 S1.7: CELG passes when 2019-11-20 is present; a later date is a stray row. Stage 1 summary. Current stage set to 2. 140 passed.

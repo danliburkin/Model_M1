@@ -148,6 +148,11 @@ OPTION_START = date(2024, 1, 2)
 OPTION_END = LAST_INCLUDED_DATE
 EXPIRY_FIRST = date(2024, 1, 19)
 EXPIRY_LAST = date(2026, 8, 21)
+# BUILD F3. An expiry is listed when it falls in [start + 7 days, end + 120 days].
+# Bars for that expiry start 120 days before it. These are not the fit window.
+OPTION_LIST_LAG_DAYS = 7
+OPTION_LIST_LEAD_DAYS = 120
+OPTION_BAR_LOOKBACK_DAYS = 120
 STOCK_PULL_START = date(2023, 1, 1)
 S2_MEMBER_START = date(2012, 1, 3)
 TREASURY_FIRST_YEAR = 2023
@@ -166,6 +171,8 @@ IV_XTOL = 1e-8
 ELIGIBLE_MIN = 36
 CONTRACT_SIZE = 100
 STRIKE_STEP = 0.50
+# A cent price this close to a whole cent still counts as that cent.
+STRIKE_CENT_TOLERANCE = 1e-4
 BAR_BATCH = 100
 PAGE_LIMIT = 10000
 RATE_FACTOR = 2
@@ -184,6 +191,13 @@ PLACEBO_SEED = 0
 
 # BUILD F3. {underlying} is replaced with the ticker.
 CONTRACT_SYMBOL = r"^{underlying}\d{6}[CP]\d{8}$"
+# BUILD F3.3. The first failing check, in this order, is the drop_reason.
+OPTION_DROP_SYMBOL = "symbol"
+OPTION_DROP_ROOT = "root_symbol"
+OPTION_DROP_SIZE = "size"
+OPTION_DROP_STRIKE = "strike"
+OPTION_CONTRACT_STATUS = "inactive"
+OPTION_TIMEFRAME = "1Day"
 FILING_FORMS = ("8-K", "8-K/A")
 EARNINGS_ITEM = "2.02"
 OPTION_TYPES = ("C", "P")

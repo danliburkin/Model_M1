@@ -1,0 +1,102 @@
+[
+  {
+    "option_contracts": [
+      {
+        "symbol": "AAPL1250417C00170000",
+        "status": "inactive",
+        "expiration_date": "2025-04-17",
+        "root_symbol": "AAPL",
+        "underlying_symbol": "AAPL",
+        "type": "call",
+        "style": "american",
+        "strike_price": "170",
+        "size": "100"
+      },
+      {
+        "symbol": "AAPL250417C00175000",
+        "status": "inactive",
+        "expiration_date": "2025-04-17",
+        "root_symbol": "AAPL1",
+        "underlying_symbol": "AAPL",
+        "type": "call",
+        "style": "american",
+        "strike_price": "175",
+        "size": "100"
+      },
+      {
+        "symbol": "AAPL250417C00180000",
+        "status": "inactive",
+        "expiration_date": "2025-04-17",
+        "root_symbol": "AAPL",
+        "underlying_symbol": "AAPL",
+        "type": "call",
+        "style": "american",
+        "strike_price": "180",
+        "size": "10"
+      },
+      {
+        "symbol": "AAPL250417C00182250",
+        "status": "inactive",
+        "expiration_date": "2025-04-17",
+        "root_symbol": "AAPL",
+        "underlying_symbol": "AAPL",
+        "type": "call",
+        "style": "american",
+        "strike_price": "182.25",
+        "size": "100"
+      },
+      {
+        "symbol": "NOT_A_CONTRACT",
+        "status": "inactive",
+        "expiration_date": "2025-04-17",
+        "root_symbol": "NO",
+        "underlying_symbol": "AAPL",
+        "type": "call",
+        "style": "american",
+        "strike_price": "1.25",
+        "size": "10"
+      }
+    ],
+    "next_page_token": "oc2"
+  },
+  {
+    "option_contracts": [
+      {
+        "symbol": "AAPL250417C00170000",
+        "status": "inactive",
+        "expiration_date": "2025-04-17",
+        "root_symbol": "AAPL",
+        "underlying_symbol": "AAPL",
+        "type": "call",
+        "style": "american",
+        "strike_price": "170",
+        "size": "100",
+        "open_interest": "1234",
+        "open_interest_date": "2025-04-16"
+      },
+      {
+        "symbol": "AAPL250417P00170000",
+        "status": "inactive",
+        "expiration_date": "2025-04-17",
+        "root_symbol": "AAPL",
+        "underlying_symbol": "AAPL",
+        "type": "put",
+        "style": "american",
+        "strike_price": "170",
+        "size": "100"
+      },
+      {
+        "symbol": "AAPL250417C00170500",
+        "status": "inactive",
+        "expiration_date": "2025-04-17",
+        "root_symbol": "aapl",
+        "underlying_symbol": "AAPL",
+        "type": "call",
+        "style": "european",
+        "strike_price": "170.5",
+        "size": "100"
+      }
+    ],
+    "next_page_token": null
+  }
+]

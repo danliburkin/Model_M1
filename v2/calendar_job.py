@@ -26,6 +26,16 @@ def session_dates(start: date, end: date) -> list[date]:
     return [label.date() for label in labels]
 
 
+def sessions_covering(start: date, end: date) -> list[date]:
+    """Sessions in the window. start and end may be closed days.
+
+    The calendar's first session is the first open day on or after start,
+    so a holiday cannot be passed to sessions_in_range.
+    """
+    calendar = get_calendar(config.CALENDAR_NAME, start=start, end=end)
+    return [label.date() for label in calendar.sessions]
+
+
 def write_sessions(con: duckdb.DuckDBPyConnection, start: date, end: date) -> int:
     """Store one row per session. A rerun replaces the same dates.
 

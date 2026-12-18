@@ -189,6 +189,9 @@ def test_build_choices_equal_the_build_spec() -> None:
     assert config.OPTION_END == date(2026, 4, 30)
     assert config.EXPIRY_FIRST == date(2024, 1, 19)
     assert config.EXPIRY_LAST == date(2026, 8, 21)
+    assert config.OPTION_LIST_LAG_DAYS == 7
+    assert config.OPTION_LIST_LEAD_DAYS == 120
+    assert config.OPTION_BAR_LOOKBACK_DAYS == 120
     assert config.STOCK_PULL_START == date(2023, 1, 1)
     assert config.S2_MEMBER_START == date(2012, 1, 3)
     assert config.TREASURY_FIRST_YEAR == 2023
@@ -206,6 +209,7 @@ def test_build_choices_equal_the_build_spec() -> None:
     assert config.ELIGIBLE_MIN == round(config.COVERAGE_FRACTION * config.COVERAGE_SESSIONS)
     assert config.CONTRACT_SIZE == 100
     assert config.STRIKE_STEP == 0.50
+    assert config.STRIKE_CENT_TOLERANCE == 1e-4
     assert config.BAR_BATCH == 100
     assert config.PAGE_LIMIT == 10000
     assert config.RATE_FACTOR == 2
@@ -227,3 +231,9 @@ def test_build_choices_equal_the_build_spec() -> None:
     assert config.ADJUSTMENTS == ("raw", "all")
     assert config.CIK_ORIGINS == ("sec_tickers", "manual")
     assert config.CONTRACT_SYMBOL == r"^{underlying}\d{6}[CP]\d{8}$"
+    assert config.OPTION_DROP_SYMBOL == "symbol"
+    assert config.OPTION_DROP_ROOT == "root_symbol"
+    assert config.OPTION_DROP_SIZE == "size"
+    assert config.OPTION_DROP_STRIKE == "strike"
+    assert config.OPTION_CONTRACT_STATUS == "inactive"
+    assert config.OPTION_TIMEFRAME == "1Day"

@@ -21,6 +21,13 @@ def _run():
     return con
 
 
+def test_a_closed_start_still_returns_the_next_session() -> None:
+    # 2023-12-25 is Christmas. The calendar's first session is the next day.
+    dates = calendar_job.sessions_covering(date(2023, 12, 25), date(2023, 12, 29))
+    assert dates[0] == date(2023, 12, 26)
+    assert date(2023, 12, 25) not in dates
+
+
 def test_good_friday_2025_is_absent() -> None:
     con = _run()
     count = con.execute(
