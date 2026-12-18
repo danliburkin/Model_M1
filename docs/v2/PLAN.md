@@ -19,7 +19,7 @@ Current stage: **1**
 - [x] S0.8 [AGENT] Stage 0 summary in STATE.md. No STOP: continue with Stage 1.
 
 ## Stage 1: sources and checks (P§1, P§2)
-- [ ] S1.1 [AGENT] `v2/members.py` → `member_day`; `checks membership` writes `docs/v2/checks/membership.md` with 15 changes, one per year 2012–2026, and an empty column for the Nasdaq announcement. Tests: README examples of the package (AMZN on 2020-06-01; OKTA by year); daily member counts between 100 and 109.
+- [x] S1.1 [AGENT] `v2/members.py` → `member_day`; `checks membership` writes `docs/v2/checks/membership.md` with 15 changes, one per year 2012–2026, and an empty column for the Nasdaq announcement. Tests: README examples of the package (AMZN on 2020-06-01; OKTA by year); daily member counts between 100 and 109.
 - [ ] S1.2 [AGENT] `v2/ciks.py` → `cik_map`, plus the template `data/cik_manual.csv` (ticker, valid_from, valid_to, cik, company, note) and the template `data/ticker_alias.csv`. Tests: the manual file overrides; unmapped tickers are listed.
 - [ ] S1.3 [AGENT] `v2/pull_stocks.py` (B§4 F4). Tests on fixture JSON: pagination, New York dates, raw and all, alias use, resume.
 - [ ] S1.4 [AGENT] `v2/pull_tiingo.py` (B§4 F5). Tests on fixture JSON: field mapping, pacing constant used, resume.

@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 1.
-- Stage 0 is done (S0.1–S0.8). The builder continues at S1.1.
+- S1.1 is done. The builder continues at S1.2.
 
 ## Last task
-- 2026-12-18: S0.8. Stage 0 summary. Current stage is now 1. No code change and no `.ralph/STOP` (PLAN says continue with Stage 1). Files: `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 43 passed.
+- 2026-12-18: S1.1. `v2/members.py` writes `member_day` for each NYSE session from 2011-01-03 through 2026-04-30 (one row per member; a rerun replaces the table). `python -m v2.checks membership` writes `docs/v2/checks/membership.md`: the first package change of each year 2012–2026, with the Nasdaq announcement column empty. Files: `v2/members.py`, `v2/checks.py`, `tests/test_members.py`, `tests/test_checks.py`, `docs/v2/checks/membership.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 50 passed.
 
 ## Next
-- S1.1 [AGENT] `v2/members.py` → `member_day`; `checks membership` writes `docs/v2/checks/membership.md` with 15 changes, one per year 2012–2026, and an empty column for the Nasdaq announcement. Tests: README examples of the package (AMZN on 2020-06-01; OKTA by year); daily member counts between 100 and 109.
+- S1.2 [AGENT] `v2/ciks.py` → `cik_map`, plus the template `data/cik_manual.csv` (ticker, valid_from, valid_to, cik, company, note) and the template `data/ticker_alias.csv`. Tests: the manual file overrides; unmapped tickers are listed.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 43 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 50 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -47,6 +47,9 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - `get_calendar` is called with `SESSION_START` and `SESSION_END`. The library default window is today minus 20 years through today plus 1 year, so a later run would otherwise drop 2010.
 - `prev_date` and `next_date` are the previous and next stored sessions. The first row's `prev_date` and the last row's `next_date` are NULL. A date outside 2010-01-04 → 2026-04-30, including the holdout, is not stored.
 - A run removes session dates that are not in that calendar, then `INSERT OR REPLACE`. `calendar_job` does not call `http`. `job_log` gets one row per run: `args` is `start=2010-01-04 end=2026-04-30`, `status` is `ok` or `error`, `rows_written` is the session count (0 on error), times are naive UTC, and `note` is the error text or NULL.
+- The membership spot-check row is the first package change of each calendar year 2012–2026. Protocol §1.2 requires one change per year and does not say which. 2026's first change only adds VSNT on 2026-01-05; the package removes VSNT on 2026-01-09. The row stays the first change.
+- `checks membership` reads the package change list, so the effective date is the package date and the file can be written before `member_day` exists. A rerun keeps a Nasdaq announcement already written for the same year and effective date.
+- `members` reads sessions from `session`. RUNBOOK runs `calendar_job` first. An empty window raises and does not delete `member_day`. The rows load in one INSERT from a DataFrame: DuckDB 1.1.3 `executemany` of this table takes about a minute, and a frame column of dtype `str` is rejected.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -67,3 +70,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S0.5: `v2/http.py` pacing, retries, and `http_log` without keys. 33 tests passed.
 - 2026-12-18 S0.6: `v2/ledger.py` appends one JSON line and does not rewrite earlier lines. 37 tests passed.
 - 2026-12-18 S0.7: `v2/calendar_job.py` writes XNYS sessions from 2010-01-04 through 2026-04-30. 43 tests passed.
+- 2026-12-18 S0.8: Stage 0 summary. Current stage set to 1. No code change. 43 tests passed.
