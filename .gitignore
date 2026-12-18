@@ -14,3 +14,9 @@ build/
 backfill*.log
 logs/
 exports/
+
+# v2
+data/*.duckdb
+data/*.duckdb.wal
+.ralph/STOP
+.ralph/loop.log

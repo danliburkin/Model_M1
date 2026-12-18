@@ -1,0 +1,43 @@
+# AGENTS.md: how to work in this repository (v2)
+
+Read first: `docs/v2/STATE.md`, then `docs/v2/PLAN.md`. Spec: `docs/v2/BUILD.md`. Binding rules: `docs/protocol_v2.md`.
+
+## Commands
+- Activate: `source .venv/bin/activate`
+- Packages: pre-installed in `.venv` by the owner. The loop runs in Grok's `strict` sandbox: no network for commands, no reading or writing outside this folder. Never run pip. A missing package goes to STATE.md "Open problems", then stop.
+- Imports: `python -m pytest -q` from the repository root finds `v2`, `app` and `research` without an install.
+- All tests: `python -m pytest -q`
+- One file: `python -m pytest -q tests/test_surface.py`
+- A job: `python -m v2.<module> [args]`. Jobs that download or read real data are run by the owner only.
+- GUI: `streamlit run app/gui.py`
+
+## Code rules (the owner is new to Python and has 15 years of PL/SQL)
+- **SQL vs Python.** SQL files in `v2/sql/` do joins, filters, windows and panel views. Python does HTTP, Black–Scholes, fits and regressions.
+- **Plain functions.**
+  - `@dataclass` only for records.
+  - No inheritance, async, metaprogramming or ORM.
+  - No decorators except `st.cache_data` in the GUI.
+- **Jobs.**
+  - One job per file, with `main()` and `if __name__ == "__main__": main()`.
+  - Arguments via `argparse`, with plain names (`--tickers`, `--start`, `--end`).
+- **Size.** Files under ~200 lines, functions under ~40. Split a file before it grows past that.
+- **Names, comments, hints.** Names say what things are. Comments only for non-obvious finance or maths. Type hints on signatures only.
+- **Constants and dependencies.**
+  - Every constant lives in `v2/config.py`.
+  - Dependencies are only those in `pyproject.toml`. A new one needs the owner (STATE.md, Open problems).
+- **HTTP.** Every function takes `get=requests.get`; tests pass a fake. Keys come from environment variables loaded by `python-dotenv` in `main()` only. Never log or print them.
+- **Database.** Every write is `INSERT OR REPLACE` on the table's primary key, so a rerun never duplicates rows.
+- **Tests.**
+  - Every module has `tests/test_<module>.py`.
+  - Tests never use the network or files under `data/`.
+  - Fixtures live in `tests/fixtures/`.
+  - Never delete or weaken a test to make it pass.
+
+## Git
+- Branch `v2`.
+- One commit per task: `S<stage>.<task> <summary>`, only with green tests.
+- No push, rebase, amend or force.
+- Never commit `.env`, `data/*.duckdb*`, `.ralph/STOP` or `.ralph/loop.log`.
+
+## Learnings
+<!-- Append short durable facts: a library quirk, an API detail, a test trick. One line each, with the date. -->
