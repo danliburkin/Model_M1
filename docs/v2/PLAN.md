@@ -11,7 +11,7 @@ Current stage: **0**
 ## Stage 0: setup
 - [x] S0.1 [DAN] Git: tag `v1-final`, create branch `v2`, remove v1 files, add the bootstrap files, push (RUNBOOK §2). Done by the owner in the first commit.
 - [x] S0.2 [DAN] Builder folder, virtual environment with every package pre-installed, Grok CLI (RUNBOOK §3). Done by the owner before the first loop.
-- [ ] S0.3 [AGENT] `pyproject.toml` for v2 (B§2.1, packages `v2`, `app`, `research`; pytest config) and a short README section "v2: how to run" pointing to RUNBOOK.md. Keep `tests/test_research_stage0.py` passing. Do not run pip: the packages are pre-installed and the sandbox has no network.
+- [x] S0.3 [AGENT] `pyproject.toml` for v2 (B§2.1, packages `v2`, `app`, `research`; pytest config) and a short README section "v2: how to run" pointing to RUNBOOK.md. Keep `tests/test_research_stage0.py` passing. Do not run pip: the packages are pre-installed and the sandbox has no network.
 - [ ] S0.4 [AGENT] `v2/config.py`, `v2/db.py`, `v2/sql/raw_schema.sql` (B§1.1). Tests: the schema applies twice without error; every constant that comes from the protocol equals the protocol's value.
 - [ ] S0.5 [AGENT] `v2/http.py`. Tests: pacing with a fake clock; retries on 429 and 5xx (at most 4 tries, 60 s wait on 429); `http_log` never stores a key or a token.
 - [ ] S0.6 [AGENT] `v2/ledger.py`. Tests: a record has the protocol commit, the code commit, the snapshot and the results; appending never rewrites earlier lines.

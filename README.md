@@ -1,5 +1,20 @@
 # NDX Watchlist Engine
 
+## v2: how to run
+
+Model_M1 v2 is a one-off research build on this branch. The owner's steps — workshop and lab, keys, downloads, studies — are in [docs/v2/RUNBOOK.md](docs/v2/RUNBOOK.md).
+
+In this folder the virtual environment already has every package. From the repository root:
+
+```bash
+source .venv/bin/activate
+python -m pytest -q
+```
+
+A job is `python -m v2.<module> [args]`. The GUI is `streamlit run app/gui.py`. Jobs that download or read real data are run by the owner, from the lab folder, following the runbook.
+
+The sections below are the frozen v1 watchlist notes.
+
 Every evening after the US close, this pulls options data on Nasdaq-100 stocks, computes implied vol and a handful of market features, runs a two-stage model, and writes a ranked watchlist to disk. No web UI, no broker hooks, no real-time anything — just a batch script, a DuckDB file, and markdown output.
 
 The full design lives in [SPEC.md](SPEC.md). Read that if you want the math, the feature list, or the monitoring rules. This file is just enough to get it running.
