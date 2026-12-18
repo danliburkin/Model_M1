@@ -208,3 +208,16 @@ TIINGO_KEY_ENV = "TIINGO_API_KEY"
 SEC_USER_AGENT_ENV = "SEC_USER_AGENT"
 ALPACA_KEY_HEADER = "APCA-API-KEY-ID"
 ALPACA_SECRET_HEADER = "APCA-API-SECRET-KEY"
+# F2 requests feed=sip. F4 states no Alpaca wait, so the pace is 0.
+ALPACA_STOCK_FEED = "sip"
+ALPACA_PACE_S = 0
+ALPACA_SOURCE = "alpaca"
+STOCK_TIMEFRAME = "1Day"
+ALIAS_COLUMNS = (
+    "member_symbol",
+    "source",
+    "valid_from",
+    "query_symbol",
+    "valid_to",
+    "note",
+)

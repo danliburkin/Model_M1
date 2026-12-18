@@ -162,6 +162,18 @@ def test_paths_urls_and_pacing() -> None:
     assert config.SEC_USER_AGENT_ENV == "SEC_USER_AGENT"
     assert config.ALPACA_KEY_HEADER == "APCA-API-KEY-ID"
     assert config.ALPACA_SECRET_HEADER == "APCA-API-SECRET-KEY"
+    assert config.ALPACA_STOCK_FEED == "sip"
+    assert config.ALPACA_PACE_S == 0
+    assert config.ALPACA_SOURCE == "alpaca"
+    assert config.STOCK_TIMEFRAME == "1Day"
+    assert config.ALIAS_COLUMNS == (
+        "member_symbol",
+        "source",
+        "valid_from",
+        "query_symbol",
+        "valid_to",
+        "note",
+    )
 
 
 def test_build_choices_equal_the_build_spec() -> None:

@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 1.
-- S1.2 is done. The builder continues at S1.3.
+- S1.3 is done. The builder continues at S1.4.
 
 ## Last task
-- 2026-12-18: S1.2. `v2/ciks.py` loads SEC `company_tickers.json` and `data/cik_manual.csv` into `cik_map`. A manual date range replaces the SEC row where they overlap. Member tickers that still have a gap are printed, one per line. Header-only templates: `data/cik_manual.csv` and `data/ticker_alias.csv`. Files: `v2/ciks.py`, `v2/cik_rows.py`, `v2/config.py`, `tests/test_ciks.py`, `tests/test_cik_rows.py`, `data/cik_manual.csv`, `data/ticker_alias.csv`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 59 passed.
+- 2026-12-18: S1.3. `v2/pull_stocks.py` loads `data/ticker_alias.csv` into `ticker_alias` and writes Alpaca daily bars to `alpaca_stock_bar`. Requests batch at most 100 symbols, `adjustment` `raw` then `all`, `feed=sip`, and `page_token` follows `next_page_token`. The bar date is the New York date of `t`. An `alpaca` alias is the query symbol; the stored ticker is the member. An ok `job_log` segment is skipped. Files: `v2/pull_stocks.py`, `v2/stock_batch.py`, `v2/stock_plan.py`, `v2/stock_rows.py`, `v2/alias_rows.py`, `v2/config.py`, `tests/test_pull_stocks.py`, `tests/test_stock_batch.py`, `tests/test_stock_plan.py`, `tests/test_stock_rows.py`, `tests/test_alias_rows.py`, `tests/test_config.py`, `tests/fixtures/alpaca_*.json`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 87 passed.
 
 ## Next
-- S1.3 [AGENT] `v2/pull_stocks.py` (B§4 F4). Tests on fixture JSON: pagination, New York dates, raw and all, alias use, resume. `data/ticker_alias.csv` is not loaded yet; this task is the one that uses aliases.
+- S1.4 [AGENT] `v2/pull_tiingo.py` (B§4 F5). Tests on fixture JSON: field mapping, pacing constant used, resume. `v2/alias_rows.py` already replaces `ticker_alias` from the CSV for every source; extend it, do not write a second loader.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 59 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 87 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -56,11 +56,18 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - DuckDB 1.1.3 still enforces a primary key that was deleted in the same transaction, so the `cik_map` DELETE and INSERT each commit. If the INSERT fails, the table can be empty until the next successful run. A bad manual file is rejected before that DELETE.
 - `checks membership` reads the package change list, so the effective date is the package date and the file can be written before `member_day` exists. A rerun keeps a Nasdaq announcement already written for the same year and effective date.
 - `members` reads sessions from `session`. RUNBOOK runs `calendar_job` first. An empty window raises and does not delete `member_day`. The rows load in one INSERT from a DataFrame: DuckDB 1.1.3 `executemany` of this table takes about a minute, and a frame column of dtype `str` is rejected.
+- Stock `--start` and `--end` default to 2023-01-01 and 2026-04-30. The flags match F3.6: `--tickers` or `--universe s1` (members on any session in the window, plus QQQ and SPY). Explicit tickers are not expanded.
+- The stock feed is `sip` (`ALPACA_STOCK_FEED`), the feed F2 requests. `ALPACA_PACE_S` is 0 because F4 states no Alpaca wait. A 429 still waits 60 s.
+- `GET {ALPACA_DATA}/v2/stocks/bars` uses `timeframe=1Day`, `limit` `PAGE_LIMIT` (10000), and `adjustment` `raw` then `all`. The next request's `page_token` is the previous `next_page_token`. At most `BAR_BATCH` (100) symbols share a request.
+- A bar's session date is the `America/New_York` date of `t`. A bar outside the segment is not stored. The stored ticker is the member symbol.
+- Alias source `alpaca` (the CSV source is lowercased; symbols are uppercased) is the query symbol on those dates. A day with no row uses the member symbol. The CSV replaces all of `ticker_alias`, every source. A blank `valid_to` is open. Overlapping rows for one member and source raise before the DELETE. Empty Alpaca keys raise before that DELETE.
+- Resume is one `job_log` row per ticker, query, adjustment, start and end. Status `ok` is skipped, including a segment Alpaca returned with no bars (`rows_written` 0). Status `error` is tried again. A refetch deletes that segment, then inserts. A window that touches the holdout, or a start after the end, raises before any request.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
 - BUILD §2.2 names `protocol_commit`, `code_commit`, `snapshot` and `append`. `record` is added so one call fills the protocol §10 line.
 - BUILD §7 lists "the stage is done" as a `.ralph/STOP` reason. PLAN S0.8 says "No STOP: continue with Stage 1", so this run advances the current stage to 1 and does not write a stop file.
+- F3.6 names command-line date defaults of 2024-01-02 and 2026-04-30. Stock defaults are 2023-01-01 and 2026-04-30 because F4 states those symbol dates. The flag names are the ones F3.6 uses.
 
 ## Open problems and questions for the owner
 - (none yet)
@@ -78,3 +85,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S0.7: `v2/calendar_job.py` writes XNYS sessions from 2010-01-04 through 2026-04-30. 43 tests passed.
 - 2026-12-18 S0.8: Stage 0 summary. Current stage set to 1. No code change. 43 tests passed.
 - 2026-12-18 S1.1: `member_day` for each session 2011-01-03 through 2026-04-30, and `checks membership` writes the 15 yearly changes. 50 tests passed.
+- 2026-12-18 S1.2: `cik_map` from SEC `company_tickers.json` plus `data/cik_manual.csv`; unmapped member symbols are printed. 59 tests passed.
