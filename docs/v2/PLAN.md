@@ -33,7 +33,7 @@ Current stage: **2**
 - [x] S2.3 [AGENT] `v2/export.py`, `v2/sql/research_schema.sql`, `export.sql`, `views.sql` (B§1.2, B§4 F8). Tests: no row on or after 2026-05-01 in any research table; contracts without a copied bar are absent; `stock_day` and `dividend_yield` on a tiny database.
 - [x] S2.4 [AGENT] `v2/bs.py`. Tests: put–call parity; the round trip price → IV → price over a grid; no root returns None.
 - [x] S2.5 [AGENT] `v2/surface.py` and `v2/sql/coverage.sql` (B§4 F9). Tests: filters; OTM rule; the two-each-side rule; NULL with status for outside_fit and no_bracket; exact interpolation when total variance is linear; the 36-of-60 eligibility rule.
-- [ ] S2.6 [AGENT] `v2/synthetic.py`: the recovery test of P§3.7 as a pytest test (pass within 0.001 with no noise, both smiles) and `python -m v2.synthetic` writing `docs/v2/checks/synthetic.md` (error distribution at 2.5% and 5% price noise, seed 0).
+- [x] S2.6 [AGENT] `v2/synthetic.py`: the recovery test of P§3.7 as a pytest test (pass within 0.001 with no noise, both smiles) and `python -m v2.synthetic` writing `docs/v2/checks/synthetic.md` (error distribution at 2.5% and 5% price noise, seed 0).
 - [ ] S2.7 [AGENT] `checks pilot-pick` (B§5.15) and `checks pilot` → `docs/v2/checks/pilot.md`: per ticker and expiry, points, fits, statuses, drop counts by filter, usable share.
 - [ ] S2.8 [AGENT] `app/gui.py`, Surface page (B§9.1). Tests on the figure-building functions with a tiny database. Then STOP for S2.9.
 - [ ] S2.9 [DAN] Run the pilot (RUNBOOK §6.2); look at the Surface page; commit `pilot.md` and `synthetic.md`. Decide: proceed, or commit one amendment of the P§3 numbers before any outcome (P§3.6, P§9). Write the decision in STATE.md.

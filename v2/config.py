@@ -80,6 +80,17 @@ SYNTHETIC_TERM = 0.01
 # 0.1 vol point. One vol point is 0.01 in the decimal features.
 SYNTHETIC_TOLERANCE = 0.001
 SYNTHETIC_NOISE = (0.025, 0.05)
+# The chain lands on the 30-day and 60-day reads. r = q = 0, so F = S.
+SYNTHETIC_SPOT = 100.0
+SYNTHETIC_RATE = 0.0
+SYNTHETIC_Q = 0.0
+SYNTHETIC_VOLUME = 1.0
+SYNTHETIC_STRIKE_MIN = 88.0
+SYNTHETIC_STRIKE_MAX = 112.0
+SYNTHETIC_STRIKE_STEP = 2.0
+SYNTHETIC_SEED = 0
+SYNTHETIC_DRAWS = 400
+SYNTHETIC_PERCENTILES = (5, 25, 50, 75, 95)
 
 # Protocol §4. H-V. The scale window is sessions t-249 through t (250 days).
 HV_HORIZONS = (5, 21)

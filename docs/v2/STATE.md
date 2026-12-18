@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 2.
-- S2.5 is done. `surface` writes implied vols, smiles, features and coverage. Next is S2.6.
+- S2.6 is done. Both smiles recover within 0.001 with no noise, and `python -m v2.synthetic` writes the noise report. Next is S2.7.
 
 ## Last task
-- 2026-12-18: S2.5. Kept out-of-the-money bars become `option_iv`. Each expiry is a volume-weighted quadratic in `smile_fit`. `surface_feature` reads ATM30, SKEW30, ATM60 and TERM. `coverage.sql` marks a day eligible when 36 of the previous 60 option-window sessions were usable. No STOP. Files: `v2/surface.py`, `v2/surface_points.py`, `v2/surface_fit.py`, `v2/surface_read.py`, `v2/sql/coverage.sql`, `v2/config.py`, `tests/test_surface.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 203 passed.
+- 2026-12-18: S2.6. Priced the mild and steep smiles, inverted them, and read ATM30, SKEW30 and TERM back within 0.001 with no noise. `python -m v2.synthetic` writes `docs/v2/checks/synthetic.md` (400 draws, seed 0, price noise 2.5% and 5%). No STOP. Files: `v2/synthetic.py`, `v2/synthetic_chain.py`, `v2/synthetic_report.py`, `v2/config.py`, `tests/test_synthetic.py`, `tests/test_synthetic_chain.py`, `tests/test_synthetic_report.py`, `docs/v2/checks/synthetic.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 211 passed.
 
 ## Next
-- S2.6 [AGENT]. `v2/synthetic.py`: the recovery test of P§3.7 as a pytest test (pass within 0.001 with no noise, both smiles) and `python -m v2.synthetic` writing `docs/v2/checks/synthetic.md` (error distribution at 2.5% and 5% price noise, seed 0).
+- S2.7 [AGENT]. `checks pilot-pick` (B§5.15) and `checks pilot` → `docs/v2/checks/pilot.md`: per ticker and expiry, points, fits, statuses, drop counts by filter, usable share.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 203 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 211 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -100,6 +100,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - Eligible counts usable sessions among the previous 60 S1 sessions, not including t. Those sessions are `session` dates from `OPTION_START` through `OPTION_END`. A day with no feature row is not usable. Usable needs ATM30, SKEW30 and TERM. QQQ and SPY are not forced ineligible. Each run deletes `coverage` and rebuilds it from every feature row.
 - No positive raw VWAP, no `dividend_yield` row, or no Treasury bill on or before t skips the bar. A bill at or below −200 is skipped. r = 2·ln(1 + y/200) uses the latest stored bill on or before t.
 - `dividend_in_window` is an ex-date in (t, expiry] whose `div_cash` is not null and not zero.
+- Synthetic chains use spot 100, r = 0 and q = 0, so the forward equals the spot, and every contract has volume 1. Strikes run from 88 to 112 in steps of 2. Expiries are exactly 30 and 60 calendar days, so each feature is read from one fit. The 60-day smile keeps b and c and adds SYNTHETIC_TERM to the level. Price noise multiplies the model price by a uniform factor from 1−ε up to but not including 1+ε. Each smile and each noise level restarts numpy Generator seed 0. Error is recovered minus true. The report gives the sample standard deviation and percentiles 5, 25, 50, 75 and 95 over 400 draws. A NULL feature is counted as failed and left out of that distribution.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -138,3 +139,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S2.2: `pull_rates` stores the Treasury `3 Mo` yield in `treasury_curve`. 175 passed.
 - 2026-12-18 S2.3: `export` rebuilds `research.duckdb` from raw rows before 2026-05-01, then `stock_day`, `dividend_yield` and `panel_day`. 185 passed.
 - 2026-12-18 S2.4: `bs` prices a European call or put and inverts it. 190 passed.
+- 2026-12-18 S2.5: surface writes option_iv, smile_fit, surface_feature and coverage. 203 passed.
