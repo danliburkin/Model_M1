@@ -22,7 +22,7 @@ Current stage: **1**
 - [x] S1.1 [AGENT] `v2/members.py` → `member_day`; `checks membership` writes `docs/v2/checks/membership.md` with 15 changes, one per year 2012–2026, and an empty column for the Nasdaq announcement. Tests: README examples of the package (AMZN on 2020-06-01; OKTA by year); daily member counts between 100 and 109.
 - [x] S1.2 [AGENT] `v2/ciks.py` → `cik_map`, plus the template `data/cik_manual.csv` (ticker, valid_from, valid_to, cik, company, note) and the template `data/ticker_alias.csv`. Tests: the manual file overrides; unmapped tickers are listed.
 - [x] S1.3 [AGENT] `v2/pull_stocks.py` (B§4 F4). Tests on fixture JSON: pagination, New York dates, raw and all, alias use, resume.
-- [ ] S1.4 [AGENT] `v2/pull_tiingo.py` (B§4 F5). Tests on fixture JSON: field mapping, pacing constant used, resume.
+- [x] S1.4 [AGENT] `v2/pull_tiingo.py` (B§4 F5). Tests on fixture JSON: field mapping, pacing constant used, resume.
 - [ ] S1.5 [AGENT] `checks prices` (B§4 F2) → `docs/v2/checks/prices.md`. Tests with fake HTTP: PASS and FAIL paths of every check. Then STOP for S1.6.
 - [ ] S1.6 [DAN] Run Stage 1 (RUNBOOK §6.1); fill `data/cik_manual.csv`; complete `membership.md`; commit `docs/v2/checks/`; tick; push. If a price check fails: write the decision in STATE.md before going on (P§1.3, P§2.3).
 

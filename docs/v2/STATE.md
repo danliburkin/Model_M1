@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 1.
-- S1.3 is done. The builder continues at S1.4.
+- S1.4 is done. The builder continues at S1.5.
 
 ## Last task
-- 2026-12-18: S1.3. `v2/pull_stocks.py` loads `data/ticker_alias.csv` into `ticker_alias` and writes Alpaca daily bars to `alpaca_stock_bar`. Requests batch at most 100 symbols, `adjustment` `raw` then `all`, `feed=sip`, and `page_token` follows `next_page_token`. The bar date is the New York date of `t`. An `alpaca` alias is the query symbol; the stored ticker is the member. An ok `job_log` segment is skipped. Files: `v2/pull_stocks.py`, `v2/stock_batch.py`, `v2/stock_plan.py`, `v2/stock_rows.py`, `v2/alias_rows.py`, `v2/config.py`, `tests/test_pull_stocks.py`, `tests/test_stock_batch.py`, `tests/test_stock_plan.py`, `tests/test_stock_rows.py`, `tests/test_alias_rows.py`, `tests/test_config.py`, `tests/fixtures/alpaca_*.json`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 87 passed.
+- 2026-12-18: S1.4. `v2/pull_tiingo.py` loads `ticker_alias` through `alias_rows` and writes Tiingo daily prices to `tiingo_daily`. One request per query segment covers 2011-01-01 through 2026-04-30, header `Authorization: Token <key>`, paced by `TIINGO_PACE_S`. The stored date is the UTC calendar date of `date`. The stored ticker is the member. An ok `job_log` segment is skipped. `--universe s2` is members on any session from 2012-01-03 through 2026-04-30, plus QQQ and SPY. Files: `v2/pull_tiingo.py`, `v2/tiingo_plan.py`, `v2/tiingo_rows.py`, `v2/tiingo_store.py`, `v2/config.py`, `tests/test_pull_tiingo.py`, `tests/test_tiingo_plan.py`, `tests/test_tiingo_rows.py`, `tests/test_tiingo_store.py`, `tests/test_config.py`, `tests/fixtures/tiingo_daily.json`, `tests/fixtures/tiingo_one.json`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 112 passed.
 
 ## Next
-- S1.4 [AGENT] `v2/pull_tiingo.py` (B§4 F5). Tests on fixture JSON: field mapping, pacing constant used, resume. `v2/alias_rows.py` already replaces `ticker_alias` from the CSV for every source; extend it, do not write a second loader.
+- S1.5 [AGENT] `checks prices` (B§4 F2) → `docs/v2/checks/prices.md`. Tests with fake HTTP: PASS and FAIL paths of every check. Then STOP for S1.6.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 87 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 112 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -62,12 +62,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - A bar's session date is the `America/New_York` date of `t`. A bar outside the segment is not stored. The stored ticker is the member symbol.
 - Alias source `alpaca` (the CSV source is lowercased; symbols are uppercased) is the query symbol on those dates. A day with no row uses the member symbol. The CSV replaces all of `ticker_alias`, every source. A blank `valid_to` is open. Overlapping rows for one member and source raise before the DELETE. Empty Alpaca keys raise before that DELETE.
 - Resume is one `job_log` row per ticker, query, adjustment, start and end. Status `ok` is skipped, including a segment Alpaca returned with no bars (`rows_written` 0). Status `error` is tried again. A refetch deletes that segment, then inserts. A window that touches the holdout, or a start after the end, raises before any request.
+- Tiingo asks for `PRICE_HISTORY_START` through `LAST_INCLUDED_DATE`. F5 gives no `--start` or `--end`. `--universe s2` is members on any session from `S2_MEMBER_START` through `MEMBER_END`, plus QQQ and SPY. Explicit tickers are not expanded.
+- The stored date is the UTC calendar date of Tiingo's `date`. Appendix A stamps the session at midnight UTC (`2024-06-10T00:00:00.000Z` is 2024-06-10). A New York conversion would store the previous day.
+- Source `tiingo` in `ticker_alias` is the query symbol on those dates; the stored ticker is the member. With no alias there is one request. Resume is one `job_log` row per ticker, query, start and end. Status `ok` is skipped, including a response with no rows. Status `error` is tried again. A refetch deletes that segment, then inserts. The header is `Authorization: Token <key>`. An empty key raises before the alias DELETE. A bad alias file raises before that DELETE.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
 - BUILD §2.2 names `protocol_commit`, `code_commit`, `snapshot` and `append`. `record` is added so one call fills the protocol §10 line.
 - BUILD §7 lists "the stage is done" as a `.ralph/STOP` reason. PLAN S0.8 says "No STOP: continue with Stage 1", so this run advances the current stage to 1 and does not write a stop file.
 - F3.6 names command-line date defaults of 2024-01-02 and 2026-04-30. Stock defaults are 2023-01-01 and 2026-04-30 because F4 states those symbol dates. The flag names are the ones F3.6 uses.
+- F5 says one request per symbol. A `tiingo` alias is one request per query segment, so a renamed symbol is not asked for under one name for the whole window. RUNBOOK §6.3 fills `ticker_alias.csv` and reruns the pull.
 
 ## Open problems and questions for the owner
 - (none yet)
@@ -86,3 +90,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S0.8: Stage 0 summary. Current stage set to 1. No code change. 43 tests passed.
 - 2026-12-18 S1.1: `member_day` for each session 2011-01-03 through 2026-04-30, and `checks membership` writes the 15 yearly changes. 50 tests passed.
 - 2026-12-18 S1.2: `cik_map` from SEC `company_tickers.json` plus `data/cik_manual.csv`; unmapped member symbols are printed. 59 tests passed.
+- 2026-12-18 S1.3: `pull_stocks` writes `alpaca_stock_bar` with pages, New York dates, aliases and resume. 87 tests passed.

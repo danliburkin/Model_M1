@@ -165,6 +165,9 @@ def test_paths_urls_and_pacing() -> None:
     assert config.ALPACA_STOCK_FEED == "sip"
     assert config.ALPACA_PACE_S == 0
     assert config.ALPACA_SOURCE == "alpaca"
+    assert config.TIINGO_SOURCE == "tiingo"
+    assert config.TIINGO_AUTH_HEADER == "Authorization"
+    assert config.TIINGO_TOKEN_SCHEME == "Token"
     assert config.STOCK_TIMEFRAME == "1Day"
     assert config.ALIAS_COLUMNS == (
         "member_symbol",

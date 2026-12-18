@@ -212,6 +212,10 @@ ALPACA_SECRET_HEADER = "APCA-API-SECRET-KEY"
 ALPACA_STOCK_FEED = "sip"
 ALPACA_PACE_S = 0
 ALPACA_SOURCE = "alpaca"
+TIINGO_SOURCE = "tiingo"
+# Appendix A: Authorization: Token <key>
+TIINGO_AUTH_HEADER = "Authorization"
+TIINGO_TOKEN_SCHEME = "Token"
 STOCK_TIMEFRAME = "1Day"
 ALIAS_COLUMNS = (
     "member_symbol",
