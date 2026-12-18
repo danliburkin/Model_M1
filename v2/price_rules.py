@@ -48,13 +48,18 @@ def split_verdict(
 
 
 def delisted_verdict(dates: list[date]) -> str:
-    """PASS when the latest date is CELG's last session and the response is a history."""
+    """PASS when a row falls on CELG's last session and the response is a history."""
     if len(dates) < config.DELISTED_MIN_ROWS:
         return "FAIL"
-    last = max(dates)
-    if config.DELISTED_LAST_EARLIEST <= last <= config.DELISTED_LAST_LATEST:
-        return "PASS"
-    return "FAIL"
+    if config.DELISTED_LAST_SESSION not in dates:
+        return "FAIL"
+    return "PASS"
+
+
+def stray_dates(dates: list[date]) -> list[date]:
+    """Dates after CELG's last session. They are listed and do not fail the check."""
+    last = config.DELISTED_LAST_SESSION
+    return sorted({day for day in dates if day > last})
 
 
 def close_ratio(before: float | None, after: float | None) -> float | None:

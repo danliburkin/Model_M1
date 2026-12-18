@@ -6,7 +6,7 @@ Rules:
 - The builder adds newly found tasks under the current stage.
 - Spec references point to `docs/v2/BUILD.md` (B§) and `docs/protocol_v2.md` (P§).
 
-Current stage: **1**
+Current stage: **2**
 
 ## Stage 0: setup
 - [x] S0.1 [DAN] Git: tag `v1-final`, create branch `v2`, remove v1 files, add the bootstrap files, push (RUNBOOK §2). Done by the owner in the first commit.
@@ -25,7 +25,7 @@ Current stage: **1**
 - [x] S1.4 [AGENT] `v2/pull_tiingo.py` (B§4 F5). Tests on fixture JSON: field mapping, pacing constant used, resume.
 - [x] S1.5 [AGENT] `checks prices` (B§4 F2) → `docs/v2/checks/prices.md`. Tests with fake HTTP: PASS and FAIL paths of every check. Then STOP for S1.6.
 - [x] S1.6 [DAN] Run Stage 1 (RUNBOOK §6.1); fill `data/cik_manual.csv`; complete `membership.md`; commit `docs/v2/checks/`; tick; push. If a price check fails: write the decision in STATE.md before going on (P§1.3, P§2.3). Done 2026-12-18 (CIK rows moved to S3.0–S3.0b).
-- [ ] S1.7 [AGENT] Align the CELG check with P§2.4.3 ("history up to its last trading session in 2019"). Replace `DELISTED_LAST_EARLIEST` and `DELISTED_LAST_LATEST` with `DELISTED_LAST_SESSION = 2019-11-20` (Nasdaq alert ECA2019-65). PASS when the response has at least `DELISTED_MIN_ROWS` rows and a row on that session; rows dated after it are listed in `prices.md` as stray rows. When `prices.md` already exists, keep each line that starts with `EXPLAIN (owner` under the same `## ` heading. The tests that expect FAIL for a last row on 2019-11-22 encode the old rule: replace them. New tests: rows through 2019-11-20, none on 2019-11-21 and one on 2019-11-22 → PASS with one stray row; a history ending 2019-11-19 → FAIL; an owner EXPLAIN line survives a rewrite. Mark the STATE.md decision about the 19–21 November window as superseded. Write the Stage 1 summary. No STOP: set Current stage to 2 and continue with Stage 2.
+- [x] S1.7 [AGENT] Align the CELG check with P§2.4.3 ("history up to its last trading session in 2019"). Replace `DELISTED_LAST_EARLIEST` and `DELISTED_LAST_LATEST` with `DELISTED_LAST_SESSION = 2019-11-20` (Nasdaq alert ECA2019-65). PASS when the response has at least `DELISTED_MIN_ROWS` rows and a row on that session; rows dated after it are listed in `prices.md` as stray rows. When `prices.md` already exists, keep each line that starts with `EXPLAIN (owner` under the same `## ` heading. The tests that expect FAIL for a last row on 2019-11-22 encode the old rule: replace them. New tests: rows through 2019-11-20, none on 2019-11-21 and one on 2019-11-22 → PASS with one stray row; a history ending 2019-11-19 → FAIL; an owner EXPLAIN line survives a rewrite. Mark the STATE.md decision about the 19–21 November window as superseded. Write the Stage 1 summary. No STOP: set Current stage to 2 and continue with Stage 2.
 
 ## Stage 2: pilot (P§3.6, P§3.7)
 - [ ] S2.1 [AGENT] `v2/pull_options.py` (B§4 F3). Tests on fixtures: expiry dates (2025-04-17 for April 2025, 2026-08-21 last), standard-contract filter with every drop reason, batching by 100, New York dates, resume.

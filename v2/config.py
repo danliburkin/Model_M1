@@ -13,6 +13,8 @@ RAW_SCHEMA = SQL_DIR / "raw_schema.sql"
 LEDGER_PATH = ROOT / "research" / "ledger.jsonl"
 FITS_PATH = ROOT / "research" / "fits.jsonl"
 CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
+# A line the owner added to a check file. A rewrite keeps it under the same heading.
+OWNER_NOTE_PREFIX = "EXPLAIN (owner"
 CIK_MANUAL = DATA_DIR / "cik_manual.csv"
 TICKER_ALIAS = DATA_DIR / "ticker_alias.csv"
 # The manual file's note is for the owner. cik_map has no note column.
@@ -48,10 +50,8 @@ DELISTED_CHECK_YEAR = 2019
 # A close ratio is close enough when it is within this fraction of the target.
 # 15% covers a normal overnight move around the NVDA split.
 SPLIT_MOVE_BAND = 0.15
-# The Celgene acquisition closed on 2019-11-20. The protocol does not name the
-# session, so the session on either side still counts as the last one.
-DELISTED_LAST_EARLIEST = date(2019, 11, 19)
-DELISTED_LAST_LATEST = date(2019, 11, 21)
+# Nasdaq alert ECA2019-65. Last CELG session; the listing was suspended the next day.
+DELISTED_LAST_SESSION = date(2019, 11, 20)
 # One print is not a history. 100 sessions is about five months.
 DELISTED_MIN_ROWS = 100
 DELISTED_REQUEST_START = date(2019, 1, 2)

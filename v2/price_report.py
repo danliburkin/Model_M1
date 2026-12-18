@@ -27,8 +27,9 @@ class CheckResult:
     requests: tuple[RequestLine, ...]
 
 
-def report(results: list[CheckResult]) -> str:
+def report(results: list[CheckResult], notes: dict[str, list[str]] | None = None) -> str:
     """The whole check file. Each check is followed by its own request list."""
+    kept = {} if notes is None else notes
     lines = [
         "# Price-source checks",
         "",
@@ -42,11 +43,26 @@ def report(results: list[CheckResult]) -> str:
         lines.append("")
         lines.append(f"Status: {result.status}")
         lines.append("")
+        for note in kept.get(result.name, []):
+            lines.append(note)
+            lines.append("")
         lines.append(result.detail)
         lines.append("")
         lines.extend(_request_table(result.requests))
         lines.append("")
     return "\n".join(lines)
+
+
+def owner_notes(text: str) -> dict[str, list[str]]:
+    """Lines the owner wrote, grouped by the `## ` heading above them."""
+    found: dict[str, list[str]] = {}
+    heading = ""
+    for line in text.splitlines():
+        if line.startswith("## "):
+            heading = line[3:].strip()
+        elif line.startswith(config.OWNER_NOTE_PREFIX):
+            found.setdefault(heading, []).append(line)
+    return found
 
 
 def feed_detail(has_bar: bool, error: str | None, status: str) -> str:
@@ -122,13 +138,10 @@ def split_detail(before: date, day: date, ratios: tuple, factor, errors: list[st
 
 
 def delisted_detail(dates: list[date], error: str | None, status: str) -> str:
-    """First and last CELG dates. FAIL quotes the survivor-sample sentence."""
+    """First and last CELG dates. A later date is a stray row. FAIL quotes §1.3."""
     if dates:
-        span = (
-            f"First date: {min(dates).isoformat()}. "
-            f"Last date: {max(dates).isoformat()}. "
-            f"Rows: {len(dates)}."
-        )
+        first, last_day = min(dates).isoformat(), max(dates).isoformat()
+        span = f"First date: {first}. Last date: {last_day}. Rows: {len(dates)}."
     else:
         span = "No rows."
     lines = [
@@ -137,6 +150,11 @@ def delisted_detail(dates: list[date], error: str | None, status: str) -> str:
         f"{config.DELISTED_REQUEST_END.isoformat()}.",
         span,
     ]
+    stray = price_rules.stray_dates(dates)
+    if stray:
+        shown = ", ".join(day.isoformat() for day in stray)
+        word = "row" if len(stray) == 1 else "rows"
+        lines.append(f"Stray {word} after {config.DELISTED_LAST_SESSION.isoformat()}: {shown}.")
     if error:
         lines.append(error)
     if status == "FAIL":
@@ -163,9 +181,7 @@ def _volume_row(day: date, left: dict, right: dict) -> str:
     alpaca = left.get(day)
     tiingo = right.get(day)
     ratio = None if alpaca is None or tiingo is None or tiingo == 0 else alpaca / tiingo
-    return (
-        f"| {day.isoformat()} | {_vol(alpaca)} | {_vol(tiingo)} | {_ratio(ratio)} |"
-    )
+    return f"| {day.isoformat()} | {_vol(alpaca)} | {_vol(tiingo)} | {_ratio(ratio)} |"
 
 
 def _ratio(value) -> str:

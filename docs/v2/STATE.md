@@ -10,17 +10,17 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 1.
-- S1.5 is done. Stopped for S1.6 [DAN]. The owner runs Stage 1.
+- Stage: 2.
+- S1.7 is done. CELG passes with a row on 2019-11-20; a later date is a stray row. Next is S2.1.
 
 ## Last task
-- 2026-12-18: S1.5. `python -m v2.checks prices` writes `docs/v2/checks/prices.md`. Four checks, each with its requests (URL without a key, status, row count): Alpaca `feed=sip` for AAPL on 2026-04-30; median of Alpaca raw volume / Tiingo volume over the 10 sessions ending that day; NVDA 10:1 on 2024-06-10 in Alpaca (`raw` vs `all`) and Tiingo (`close` vs `adj_close`, `split_factor`); CELG history through its last session in 2019. A failed check does not skip the others. Files: `v2/price_checks.py`, `v2/price_fetch.py`, `v2/price_rules.py`, `v2/price_report.py`, `v2/checks.py`, `v2/config.py`, `tests/test_price_checks.py`, `tests/test_price_fetch.py`, `tests/test_price_rules.py`, `tests/test_price_report.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 137 passed.
+- 2026-12-18: S1.7. Replaced the 19–21 November window with `DELISTED_LAST_SESSION` 2019-11-20. PASS needs at least 100 rows and a row on that session. Later dates are listed as stray rows. Rewriting `prices.md` keeps lines that start with `EXPLAIN (owner` under the same heading. The 19–21 November decision is superseded. Stage 1 summary written. Current stage set to 2. No STOP. Files: `v2/config.py`, `v2/price_rules.py`, `v2/price_report.py`, `v2/price_checks.py`, `tests/test_price_rules.py`, `tests/test_price_checks.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 140 passed.
 
 ## Next
-- S1.6 [DAN]. Run RUNBOOK §6.1. Fill `data/cik_manual.csv` and the Nasdaq column in `membership.md`. Run `python -m v2.checks prices`. A feed FAIL stops S1 (protocol §2.3). A CELG FAIL switches S2 to the survivor sample (protocol §1.3). Volume EXPLAIN does not qualify until the gap is written in `prices.md`. Record the decision in STATE.md, commit the check files, then remove `.ralph/STOP`.
+- S2.1 [AGENT]. `v2/pull_options.py` (BUILD §4 F3). Tests on fixtures: expiry dates (2025-04-17 for April 2025, 2026-08-21 last), standard-contract filter with every drop reason, batching by 100, New York dates, resume.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 137 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 140 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -66,10 +66,11 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - The stored date is the UTC calendar date of Tiingo's `date`. Appendix A stamps the session at midnight UTC (`2024-06-10T00:00:00.000Z` is 2024-06-10). A New York conversion would store the previous day.
 - Price-check words are PASS, FAIL and EXPLAIN. EXPLAIN is a volume median outside 0.7–1.3 but not below 0.15, or fewer than 10 ratios. A missing session is not the single-exchange FAIL. The median of 10 values is the average of the 5th and 6th.
 - A raw close ratio jumps when it is within 15% of 10 (`SPLIT_MOVE_BAND`). An adjusted ratio is continuous when it is within 15% of 1. Tiingo `split_factor` on 2024-06-10 must be within 1e-6 of 10. Alpaca's implied factor is the raw ratio divided by the adjusted ratio, and it uses the same 15% band. The previous session is the XNYS day before 2024-06-10, which is 2024-06-07. Volume uses Alpaca raw `v` and Tiingo `volume`.
-- CELG's last session is not named. The acquisition closed on 2019-11-20, so PASS when the latest date is 2019-11-19, 2019-11-20 or 2019-11-21 and the response has at least 100 rows. The request is 2019-01-02 through 2019-12-31.
+- Superseded 2026-12-18 by S1.7. An earlier reading passed a CELG history whose latest date was 2019-11-19, 2019-11-20 or 2019-11-21. That window no longer applies.
+- CELG's last session is 2019-11-20 (Nasdaq alert ECA2019-65, PLAN S1.7). PASS needs at least 100 rows and a row on that date. Later dates are listed once, sorted, as `Stray row after 2019-11-20: ...` (`rows` when there are several). A rewrite copies each line that starts with `EXPLAIN (owner` to just after the Status line of the same `## ` heading. A note under a heading this run does not write is dropped.
 - The feed check is one `adjustment=raw` request for AAPL on 2026-04-30 with `feed=sip`. Any HTTP error or a missing bar is FAIL, and the file quotes protocol §2.3. A CELG FAIL quotes protocol §1.3.
 - Source `tiingo` in `ticker_alias` is the query symbol on those dates; the stored ticker is the member. With no alias there is one request. Resume is one `job_log` row per ticker, query, start and end. Status `ok` is skipped, including a response with no rows. Status `error` is tried again. A refetch deletes that segment, then inserts. The header is `Authorization: Token <key>`. An empty key raises before the alias DELETE. A bad alias file raises before that DELETE.
-- 2026-12-18 (owner, after seeing the check): CELG treated as covered. Tiingo has CELG through its last trading date 2019-11-20, plus one stray row on 2019-11-22. S2 stays point-in-time; no survivor fallback. Do not rerun `checks prices` until its CELG rule matches protocol §2.4.3.
+- 2026-12-18 (owner, after seeing the check): CELG treated as covered. Tiingo has CELG through its last trading date 2019-11-20, plus one stray row on 2019-11-22. S2 stays point-in-time; no survivor fallback. Do not rerun `checks prices` until its CELG rule matches protocol §2.4.3. S1.7 is that match. The builder does not rerun the check. The owner may.
 - 2026-12-18 (owner, membership spot-check, docs/v2/checks/membership.md): one mismatch. The package moves LMCA out and STRZA in on 2013-01-15; the companies traded under the new symbols from 2013-01-14. Kept as pinned (one member, one session); no override.
 - 2026-12-18 (owner): the package keys members by ticker, so one ticker can name different securities on different dates: LMCA (old Liberty Media until 2013-01-11; the spun-off Liberty Media later), FOXA and FOX (Twenty-First Century Fox until 2019-03-18; Fox Corporation from 2019-03-19), GOOG (Class A until 2014-04-02; Class C from 2014-04-03). LMCA and FOX join the reused-ticker list for S3.2. S3.0 to S3.2 must map member tickers to securities by date.
 - 2026-12-18 (owner): VSNT (2026-01-05) is consistent with Versant's 8-K and the Nasdaq-100 spin-off rule; no Nasdaq notice found. Accepted: four sessions as a member.
@@ -82,11 +83,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - F5 says one request per symbol. A `tiingo` alias is one request per query segment, so a renamed symbol is not asked for under one name for the whole window. RUNBOOK §6.3 fills `ticker_alias.csv` and reruns the pull.
 - Protocol §2.4 names `docs/price_source_check.md` and says to save each response. The check file is `docs/v2/checks/prices.md` (BUILD F2, PLAN, RUNBOOK). Each request is listed as the URL without a key, the status and the row count (F2.5). The response body is not copied in.
 - RUNBOOK §6.1 says the price command writes three checks. F2 also lists the feed, so `prices.md` has four.
+- Protocol §2.4.3 requires CELG history up to its last session in 2019 and does not mention a later row. PLAN S1.7 PASSes when 2019-11-20 is present and lists later rows as stray.
 
 ## Open problems and questions for the owner
 - (none yet)
 
 ## Stage summaries
+- Stage 1 (sources and checks), 2026-12-18. What exists: `member_day` (`python -m v2.members`); `cik_map` (`python -m v2.ciks`, templates `data/cik_manual.csv` and `data/ticker_alias.csv`); `alpaca_stock_bar` (`python -m v2.pull_stocks`); `tiingo_daily` (`python -m v2.pull_tiingo`); `python -m v2.checks membership` and `python -m v2.checks prices`. How to run: `source .venv/bin/activate`, then `python -m pytest -q`. The owner runs RUNBOOK §6.1. Known limits: sessions end 2026-04-30, so the holdout is not stored. `cik_manual.csv` is still the template (CIK gaps are S3.0). `ticker_alias.csv` is header-only. The membership spot-check keeps the 2013-01-15 LMCA/STRZA row as pinned. `docs/v2/checks/prices.md` is still the S1.6 run, with CELG FAIL under the old window and the owner's EXPLAIN line. The code now PASSes a row on 2019-11-20 and lists 2019-11-22 as stray; the owner refreshes the file with `python -m v2.checks prices`, and that rewrite keeps the EXPLAIN line. No options, rates, export or surface yet. Tests: 140 passed.
 - Stage 0 (setup), 2026-12-18. What exists: `pyproject.toml` (distribution `model-m1` 2.0.0; packages `v2`, `app`, `research`); `v2/config.py`; `v2/db.py` with `v2/sql/raw_schema.sql`; `v2/http.py` (`get_json`, `get_text`, `http_log`); `v2/ledger.py` (`record`, `append`, snapshot of base tables); `v2/calendar_job.py` (XNYS rows in `session` plus one `job_log` row). The README section "v2: how to run" points at RUNBOOK. How to run: `source .venv/bin/activate`, then `python -m pytest -q`. The owner runs `python -m v2.calendar_job` (no date arguments; the window is 2010-01-04 through 2026-04-30), which writes `data/raw.duckdb`. Known limits: no membership, CIK map, downloads, research schema, surface, studies or GUI yet. Sessions stop at 2026-04-30, so the holdout is not stored; 2025-04-18 is absent; the first `prev_date` and the last `next_date` are NULL. Applying `raw_schema.sql` again does not alter a table that already exists. HTTP tries at most 4 times, waits 60 s on 429, and adds no extra wait after a 5xx. Tests: 43 passed. The scikit-learn `LogisticRegression(C=...)` warning and joblib's serial fallback in the sandbox are expected.
 
 ## History
@@ -102,3 +105,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S1.2: `cik_map` from SEC `company_tickers.json` plus `data/cik_manual.csv`; unmapped member symbols are printed. 59 tests passed.
 - 2026-12-18 S1.3: `pull_stocks` writes `alpaca_stock_bar` with pages, New York dates, aliases and resume. 87 tests passed.
 - 2026-12-18 S1.4: `pull_tiingo` writes `tiingo_daily` with aliases, UTC dates and resume. 112 tests passed.
+- 2026-12-18 S1.5: `checks prices` writes `docs/v2/checks/prices.md`. 137 passed.

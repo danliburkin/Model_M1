@@ -52,21 +52,27 @@ def test_split_fails_when_the_factor_is_not_ten_or_the_raw_series_does_not_jump(
     assert price_rules.split_verdict(10.0, 1.0, 10.0, 1.0, 10 + 1e-7) == "PASS"
 
 
-def test_celg_passes_only_for_a_history_ending_on_the_last_session() -> None:
+def test_celg_passes_when_the_last_session_is_present() -> None:
     last = date(2019, 11, 20)
-    assert price_rules.delisted_verdict(_dates(last, config.DELISTED_MIN_ROWS)) == "PASS"
-    assert price_rules.delisted_verdict(_dates(date(2019, 11, 19), 100)) == "PASS"
-    assert price_rules.delisted_verdict(_dates(date(2019, 11, 21), 100)) == "PASS"
+    history = _dates(last, config.DELISTED_MIN_ROWS)
+    stray = date(2019, 11, 22)
+    # Rows through the last session, none the next day, one on 2019-11-22.
+    with_stray = history + [stray]
+    assert date(2019, 11, 21) not in with_stray
+    assert price_rules.delisted_verdict(history) == "PASS"
+    assert price_rules.stray_dates(history) == []
+    assert price_rules.delisted_verdict(with_stray) == "PASS"
+    assert price_rules.stray_dates(with_stray) == [stray]
+    assert price_rules.delisted_verdict(_dates(date(2019, 11, 19), 100)) == "FAIL"
     assert price_rules.delisted_verdict(_dates(date(2019, 11, 18), 100)) == "FAIL"
-    assert price_rules.delisted_verdict(_dates(date(2019, 11, 22), 100)) == "FAIL"
     assert price_rules.delisted_verdict(_dates(last, config.DELISTED_MIN_ROWS - 1)) == "FAIL"
     assert price_rules.delisted_verdict([]) == "FAIL"
+    assert price_rules.stray_dates([]) == []
 
 
 def test_check_windows_match_the_decisions() -> None:
     assert config.SPLIT_MOVE_BAND == 0.15
     assert config.DELISTED_MIN_ROWS == 100
-    assert config.DELISTED_LAST_EARLIEST == date(2019, 11, 19)
-    assert config.DELISTED_LAST_LATEST == date(2019, 11, 21)
+    assert config.DELISTED_LAST_SESSION == date(2019, 11, 20)
     assert config.DELISTED_REQUEST_START == date(2019, 1, 2)
     assert config.DELISTED_REQUEST_END == date(2019, 12, 31)

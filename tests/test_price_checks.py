@@ -344,6 +344,102 @@ def test_delisted_name_passes_when_history_ends_on_2019_11_20() -> None:
     assert "Protocol §1.3" not in result.detail
 
 
+def test_delisted_name_passes_with_one_stray_row_after_the_last_session() -> None:
+    stray = date(2019, 11, 22)
+    days = list(CELG_DAYS) + [stray]
+    assert CELG_DAYS[-1] == date(2019, 11, 20)
+    assert date(2019, 11, 21) not in days
+
+    def handler(url, params):
+        bars = [_tiingo_bar(day, 50.0, 10.0, 50.0, 1.0) for day in days]
+        return Response(200, bars)
+
+    result = price_checks.check_delisted(_con(), FakeGet(handler), _tiingo_headers(), _now, _still)
+    assert result.status == "PASS"
+    assert "Stray row after 2019-11-20: 2019-11-22." in result.detail
+    assert "2019-11-21" not in result.detail
+    assert "Protocol §1.3" not in result.detail
+
+
+def test_delisted_name_fails_when_history_ends_on_2019_11_19() -> None:
+    days = [day for day in CELG_DAYS if day < date(2019, 11, 20)]
+    assert days[-1] == date(2019, 11, 19)
+    assert len(days) >= config.DELISTED_MIN_ROWS
+
+    def handler(url, params):
+        bars = [_tiingo_bar(day, 50.0, 10.0, 50.0, 1.0) for day in days]
+        return Response(200, bars)
+
+    result = price_checks.check_delisted(_con(), FakeGet(handler), _tiingo_headers(), _now, _still)
+    assert result.status == "FAIL"
+    assert "Last date: 2019-11-19." in result.detail
+    assert "Stray row" not in result.detail
+    assert "Protocol §1.3" in result.detail
+
+
+def test_owner_explain_line_survives_a_rewrite(tmp_path) -> None:
+    path = tmp_path / "prices.md"
+    delisted_note = (
+        "EXPLAIN (owner, 2026-12-18): one stray row on 2019-11-22 is still a history."
+    )
+    volume_note = "EXPLAIN (owner, 2026-12-18): the volume gap is the opening auction."
+    path.write_text(
+        "\n".join(
+            [
+                "# Price-source checks",
+                "",
+                "## Volume",
+                "",
+                "Status: EXPLAIN",
+                "",
+                volume_note,
+                "not an owner line",
+                "",
+                "## Delisted name",
+                "",
+                "Status: FAIL",
+                "",
+                delisted_note,
+                "",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    clock = Clock()
+    connection = _con()
+    price_checks.write_prices(
+        connection,
+        FakeGet(pass_handler),
+        ALPACA_KEY,
+        ALPACA_SECRET,
+        TIINGO_KEY,
+        path=path,
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    price_checks.write_prices(
+        connection,
+        FakeGet(pass_handler),
+        ALPACA_KEY,
+        ALPACA_SECRET,
+        TIINGO_KEY,
+        path=path,
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    text = path.read_text(encoding="utf-8")
+    connection.close()
+    volume = text.split("## Volume", 1)[1].split("## ", 1)[0]
+    delisted = text.split("## Delisted name", 1)[1]
+    assert volume_note in volume
+    assert delisted_note in delisted
+    assert text.count(delisted_note) == 1
+    assert text.count(volume_note) == 1
+    assert "not an owner line" not in text
+    assert "## Delisted name\n\nStatus: PASS" in text
+
+
 def test_delisted_name_fails_when_tiingo_returns_nothing() -> None:
     result = price_checks.check_delisted(
         _con(), FakeGet(lambda url, params: Response(200, [])), _tiingo_headers(), _now, _still

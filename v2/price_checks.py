@@ -146,8 +146,10 @@ def write_prices(
         check_delisted(con, get, tiingo_headers, clock, sleep),
     ]
     target = config.CHECKS_DIR / "prices.md" if path is None else Path(path)
+    previous = target.read_text(encoding="utf-8") if target.is_file() else ""
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(price_report.report(results), encoding="utf-8")
+    notes = price_report.owner_notes(previous)
+    target.write_text(price_report.report(results, notes), encoding="utf-8")
     return target
 
 
