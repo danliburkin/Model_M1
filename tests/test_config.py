@@ -205,6 +205,7 @@ def test_build_choices_equal_the_build_spec() -> None:
     assert config.TREASURY_FIRST_YEAR == 2023
     assert config.TREASURY_LAST_YEAR == 2026
     assert config.PILOT_RANK_DATE == date(2025, 1, 31)
+    assert config.PILOT_VOLUME_START == date(2025, 1, 1)
     assert config.MIN_DAYS == 7
     assert config.MAX_DAYS == 120
     assert config.MIN_STRIKE_RATIO == 0.75

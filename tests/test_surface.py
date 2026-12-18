@@ -23,6 +23,32 @@ def test_filters_reject_in_listed_order() -> None:
     assert surface.filter_reason(10, 0.10, 100.0, 100.0) is None
 
 
+def test_bar_skip_uses_the_surface_order() -> None:
+    assert config.BAR_SKIP_REASONS == (
+        "days", "market", "trades", "vwap", "strike", "otm",
+    )
+    # Days win before a failing trade count. The ends of the window are kept.
+    assert surface.bar_skip("C", 110, 6, 100, 0, 0, 1.0, 1) == config.FILTER_DAYS
+    assert surface.bar_skip("C", 110, None, 100, 0, 0, 1.0, 10) == config.FILTER_DAYS
+    assert surface.bar_skip("C", 110, 121, 100, 0, 0, 1.0, 10) == config.FILTER_DAYS
+    assert surface.bar_skip("C", 110, 7, 100, 0, 0, 1.0, 10) is None
+    assert surface.bar_skip("C", 110, 120, 100, 0, 0, 1.0, 10) is None
+    # A missing or unusable market stops before the filters. Spot 0 must not divide.
+    assert surface.bar_skip("C", 110, 30, None, 0, 0, 1.0, 1) == config.FILTER_MARKET
+    assert surface.bar_skip("C", 110, 30, 0, 0, 0, 1.0, 10) == config.FILTER_MARKET
+    assert surface.bar_skip("C", 110, 30, 100, None, 0, 1.0, 10) == config.FILTER_MARKET
+    assert surface.bar_skip("C", 110, 30, 100, -200, 0, 1.0, 10) == config.FILTER_MARKET
+    assert surface.bar_skip("C", 110, 30, 100, 0, None, 1.0, 10) == config.FILTER_MARKET
+    assert surface.bar_skip("C", 110, 30, 100, 0, 0, 1.0, 9) == config.FILTER_TRADES
+    assert surface.bar_skip("C", 110, 30, 100, 0, 0, 0.05, 10) == config.FILTER_VWAP
+    assert surface.bar_skip("C", 140, 30, 100, 0, 0, 1.0, 10) == config.FILTER_STRIKE
+    # r = q = 0, so the forward is the spot. 110 is OTM for a call and ITM for a put.
+    assert surface.bar_skip("C", 90, 30, 100, 0, 0, 1.0, 10) == config.FILTER_OTM
+    assert surface.bar_skip("P", 110, 30, 100, 0, 0, 1.0, 10) == config.FILTER_OTM
+    assert surface.bar_skip("C", 110, 30, 100, 0, 0, 1.0, 10) is None
+    assert surface.bar_skip("P", 90, 30, 100, 0, 0, 1.0, 10) is None
+
+
 def test_otm_puts_are_below_the_forward_and_calls_above() -> None:
     assert surface.is_otm("P", 99.0, 100.0)
     assert not surface.is_otm("P", 100.0, 100.0)

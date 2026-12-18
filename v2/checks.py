@@ -1,4 +1,4 @@
-"""Write source checks: membership, and the price-source checks."""
+"""Write source checks: membership, prices, the pilot pick and the pilot."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from nasdaq_100_ticker_history.changes import changes_before, changes_since
 
-from v2 import config, price_checks
+from v2 import config, db, pilot_rank, pilot_report, price_checks
 
 
 @dataclass(frozen=True)
@@ -122,12 +122,35 @@ def write_membership(path: Path | None = None) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Write a source check.")
-    parser.add_argument("check", choices=["membership", "prices"])
+    parser.add_argument(
+        "check",
+        choices=["membership", "prices", "pilot-pick", "pilot"],
+    )
     args = parser.parse_args()
     if args.check == "membership":
         write_membership()
-    if args.check == "prices":
+    elif args.check == "prices":
         price_checks.run_cli()
+    elif args.check == "pilot-pick":
+        _print_median()
+    else:
+        _write_pilot()
+
+
+def _print_median() -> None:
+    con = db.connect("raw", read_only=True)
+    try:
+        print(pilot_rank.median_member(con))
+    finally:
+        con.close()
+
+
+def _write_pilot() -> None:
+    con = db.connect("research", read_only=True)
+    try:
+        pilot_report.write_pilot(con)
+    finally:
+        con.close()
 
 
 if __name__ == "__main__":

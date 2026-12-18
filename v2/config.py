@@ -173,6 +173,8 @@ S2_MEMBER_START = date(2012, 1, 3)
 TREASURY_FIRST_YEAR = 2023
 TREASURY_LAST_YEAR = 2026
 PILOT_RANK_DATE = date(2025, 1, 31)
+# BUILD §5.15. January sessions are the XNYS dates in this month.
+PILOT_VOLUME_START = date(2025, 1, 1)
 
 # BUILD §5. r = 2 * ln(1 + y/200), with y the par yield in percent.
 MIN_DAYS = 7
@@ -190,10 +192,23 @@ STATUS_TOO_FEW_POINTS = "too_few_points"
 STATUS_BAD_FIT = "bad_fit"
 STATUS_OUTSIDE_FIT = "outside_fit"
 STATUS_NO_BRACKET = "no_bracket"
-# filter_reason returns the first of these. The bar is not stored.
+# filter_reason returns the first of trades, vwap, strike. The bar is not stored.
 FILTER_TRADES = "trades"
 FILTER_VWAP = "vwap"
 FILTER_STRIKE = "strike"
+# bar_skip adds the day window, a missing market, and a contract that is not OTM.
+FILTER_DAYS = "days"
+FILTER_MARKET = "market"
+FILTER_OTM = "otm"
+# First failure wins. The pilot report uses this order.
+BAR_SKIP_REASONS = (
+    FILTER_DAYS,
+    FILTER_MARKET,
+    FILTER_TRADES,
+    FILTER_VWAP,
+    FILTER_STRIKE,
+    FILTER_OTM,
+)
 CONTRACT_SIZE = 100
 STRIKE_STEP = 0.50
 # A cent price this close to a whole cent still counts as that cent.

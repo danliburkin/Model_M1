@@ -17,6 +17,7 @@ fit_smile = surface_fit.fit_smile
 fit_points = surface_fit.fit_points
 dividend_in_window = surface_fit.dividend_in_window
 filter_reason = surface_points.filter_reason
+bar_skip = surface_points.bar_skip
 is_otm = surface_points.is_otm
 continuous_rate = surface_points.continuous_rate
 iv_at = surface_read.iv_at

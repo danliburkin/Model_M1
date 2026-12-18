@@ -11,16 +11,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 
 ## Now
 - Stage: 2.
-- S2.6 is done. Both smiles recover within 0.001 with no noise, and `python -m v2.synthetic` writes the noise report. Next is S2.7.
+- S2.7 is done. `python -m v2.checks pilot-pick` prints the median member. `python -m v2.checks pilot` writes `docs/v2/checks/pilot.md`. Next is S2.8.
 
 ## Last task
-- 2026-12-18: S2.6. Priced the mild and steep smiles, inverted them, and read ATM30, SKEW30 and TERM back within 0.001 with no noise. `python -m v2.synthetic` writes `docs/v2/checks/synthetic.md` (400 draws, seed 0, price noise 2.5% and 5%). No STOP. Files: `v2/synthetic.py`, `v2/synthetic_chain.py`, `v2/synthetic_report.py`, `v2/config.py`, `tests/test_synthetic.py`, `tests/test_synthetic_chain.py`, `tests/test_synthetic_report.py`, `docs/v2/checks/synthetic.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 211 passed.
+- 2026-12-18: S2.7. Ranked members on 2025-01-31 by January raw dollar volume and took index floor(n/2). The pilot check reports usable share, smiles, feature statuses, bar drops and contracts not kept. No STOP. Files: `v2/pilot_rank.py`, `v2/pilot_counts.py`, `v2/pilot_drops.py`, `v2/pilot_report.py`, `v2/checks.py`, `v2/surface_points.py`, `v2/surface.py`, `v2/config.py`, `tests/test_pilot_rank.py`, `tests/test_pilot_counts.py`, `tests/test_pilot_drops.py`, `tests/test_pilot_report.py`, `tests/pilot_db.py`, `tests/test_surface.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 228 passed.
 
 ## Next
-- S2.7 [AGENT]. `checks pilot-pick` (B§5.15) and `checks pilot` → `docs/v2/checks/pilot.md`: per ticker and expiry, points, fits, statuses, drop counts by filter, usable share.
+- S2.8 [AGENT]. `app/gui.py`, Surface page (B§9.1). Tests on the figure-building functions with a tiny database. Then STOP for S2.9.
 
 ## Test status
-- 2026-12-18: `python -m pytest -q` — 211 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-18: `python -m pytest -q` — 228 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -101,6 +101,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - No positive raw VWAP, no `dividend_yield` row, or no Treasury bill on or before t skips the bar. A bill at or below −200 is skipped. r = 2·ln(1 + y/200) uses the latest stored bill on or before t.
 - `dividend_in_window` is an ex-date in (t, expiry] whose `div_cash` is not null and not zero.
 - Synthetic chains use spot 100, r = 0 and q = 0, so the forward equals the spot, and every contract has volume 1. Strikes run from 88 to 112 in steps of 2. Expiries are exactly 30 and 60 calendar days, so each feature is read from one fit. The 60-day smile keeps b and c and adds SYNTHETIC_TERM to the level. Price noise multiplies the model price by a uniform factor from 1−ε up to but not including 1+ε. Each smile and each noise level restarts numpy Generator seed 0. Error is recovered minus true. The report gives the sample standard deviation and percentiles 5, 25, 50, 75 and 95 over 400 draws. A NULL feature is counted as failed and left out of that distribution.
+- `pilot-pick` reads raw `member_day` and raw Alpaca bars, because RUNBOOK runs it before export. `checks pilot` reads research. January dollar volume is raw VWAP × volume on sessions from 2025-01-01 through 2025-01-31. No bar counts as 0. Ties break by ticker. The index is floor(n/2). Usable share is `coverage` over the pilot sessions; a day with no coverage row is not usable. A NULL feature status is shown as kept. Bar drops follow `bar_skip` (days, market, trades, vwap, strike, otm). `no_solution` is read from `option_iv`. Contract drops are `kept = false` with expiry from the pilot start plus 7 days through the pilot end plus 120 days. An `EXPLAIN (owner` line is kept.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -140,3 +141,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S2.3: `export` rebuilds `research.duckdb` from raw rows before 2026-05-01, then `stock_day`, `dividend_yield` and `panel_day`. 185 passed.
 - 2026-12-18 S2.4: `bs` prices a European call or put and inverts it. 190 passed.
 - 2026-12-18 S2.5: surface writes option_iv, smile_fit, surface_feature and coverage. 203 passed.
+- 2026-12-18 S2.6: synthetic recovery within 0.001, and the noise report. 211 passed.
