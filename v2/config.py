@@ -45,6 +45,17 @@ SPLIT_CHECK_DATE = date(2024, 6, 10)
 SPLIT_CHECK_FACTOR = 10
 DELISTED_CHECK_TICKER = "CELG"
 DELISTED_CHECK_YEAR = 2019
+# A close ratio is close enough when it is within this fraction of the target.
+# 15% covers a normal overnight move around the NVDA split.
+SPLIT_MOVE_BAND = 0.15
+# The Celgene acquisition closed on 2019-11-20. The protocol does not name the
+# session, so the session on either side still counts as the last one.
+DELISTED_LAST_EARLIEST = date(2019, 11, 19)
+DELISTED_LAST_LATEST = date(2019, 11, 21)
+# One print is not a history. 100 sessions is about five months.
+DELISTED_MIN_ROWS = 100
+DELISTED_REQUEST_START = date(2019, 1, 2)
+DELISTED_REQUEST_END = date(2019, 12, 31)
 
 # Protocol §3. Features are decimals: 0.30 means 30 percent.
 MIN_TRADES = 10

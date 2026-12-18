@@ -1,4 +1,4 @@
-"""Write source checks. This file starts with the membership spot-check."""
+"""Write source checks: membership, and the price-source checks."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from nasdaq_100_ticker_history.changes import changes_before, changes_since
 
-from v2 import config
+from v2 import config, price_checks
 
 
 @dataclass(frozen=True)
@@ -122,10 +122,12 @@ def write_membership(path: Path | None = None) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Write a source check.")
-    parser.add_argument("check", choices=["membership"])
+    parser.add_argument("check", choices=["membership", "prices"])
     args = parser.parse_args()
     if args.check == "membership":
         write_membership()
+    if args.check == "prices":
+        price_checks.run_cli()
 
 
 if __name__ == "__main__":
