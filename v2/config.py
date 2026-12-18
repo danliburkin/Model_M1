@@ -1,0 +1,200 @@
+"""Dates, paths, protocol numbers, pacing and URLs."""
+
+from datetime import date, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "data"
+SQL_DIR = ROOT / "v2" / "sql"
+
+RAW_DB = DATA_DIR / "raw.duckdb"
+RESEARCH_DB = DATA_DIR / "research.duckdb"
+RAW_SCHEMA = SQL_DIR / "raw_schema.sql"
+LEDGER_PATH = ROOT / "research" / "ledger.jsonl"
+FITS_PATH = ROOT / "research" / "fits.jsonl"
+CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
+CIK_MANUAL = DATA_DIR / "cik_manual.csv"
+TICKER_ALIAS = DATA_DIR / "ticker_alias.csv"
+RESULTS_PATH = ROOT / "docs" / "v2" / "RESULTS.md"
+
+# Protocol §0. Nothing dated on or after the holdout is used.
+HOLDOUT_START = date(2026, 5, 1)
+LAST_INCLUDED_DATE = date(2026, 4, 30)
+PRICE_HISTORY_START = date(2011, 1, 1)
+
+# Protocol §1. The package pin is the full commit; the protocol cites 4ce8525.
+MEMBERSHIP_PACKAGE_COMMIT = "4ce85254b67f27540abedbb93a109687eafe39f0"
+MEMBERSHIP_SPOT_CHECKS = 15
+SPOT_CHECK_FIRST_YEAR = 2012
+SPOT_CHECK_LAST_YEAR = 2026
+REFERENCE_TICKERS = ("QQQ", "SPY")
+MEMBER_COUNT_MIN = 100
+MEMBER_COUNT_MAX = 109
+
+# Protocol §2.
+VOLUME_RATIO_MIN = 0.7
+VOLUME_RATIO_MAX = 1.3
+VOLUME_RATIO_FAIL_BELOW = 0.15
+VOLUME_CHECK_SESSIONS = 10
+VOLUME_CHECK_END = date(2026, 4, 30)
+VOLUME_CHECK_TICKER = "AAPL"
+SPLIT_CHECK_TICKER = "NVDA"
+SPLIT_CHECK_DATE = date(2024, 6, 10)
+SPLIT_CHECK_FACTOR = 10
+DELISTED_CHECK_TICKER = "CELG"
+DELISTED_CHECK_YEAR = 2019
+
+# Protocol §3. Features are decimals: 0.30 means 30 percent.
+MIN_TRADES = 10
+MIN_VWAP = 0.10
+SMILE_ABS_Z = 1.5
+MIN_SIDE_STRIKES = 2
+SKEW_Z = 0.674
+DAYS_30 = 30
+DAYS_60 = 60
+COVERAGE_SESSIONS = 60
+COVERAGE_FRACTION = 0.60
+PILOT_TICKERS = ("AAPL", "MSFT", "NVDA", "QQQ", "SPY")
+PILOT_START = date(2025, 2, 3)
+PILOT_END = date(2025, 2, 28)
+MILD_SMILE = (0.30, -0.10, 0.30)
+STEEP_SMILE = (0.30, -0.30, 0.30)
+SYNTHETIC_TERM = 0.01
+# 0.1 vol point. One vol point is 0.01 in the decimal features.
+SYNTHETIC_TOLERANCE = 0.001
+SYNTHETIC_NOISE = (0.025, 0.05)
+
+# Protocol §4. H-V. The scale window is sessions t-249 through t (250 days).
+HV_HORIZONS = (5, 21)
+HV_HAR_SHORT = 5
+HV_HAR_LONG = 22
+HV_SCALE_SESSIONS = 250
+HV_REFIT_EVERY = 21
+HV_BURN_IN = 120
+HV_FLOOR = 1e-8
+HV_YEAR_SESSIONS = 252
+
+# Protocol §5. H-S1.
+HS1_MOVE = 0.10
+HS1_HORIZON = 5
+HS1_LOGIT_C = 1.0
+HS1_LOGIT_MAX_ITER = 1000
+HS1_FOLD_SESSIONS = 35
+HS1_FOLD_GAP = 6
+HS1_MIN_DELTA_AUC = 0.03
+HS1_MIN_EVENTS = 400
+HS1_BOOTSTRAP_DRAWS = 10000
+HS1_BOOTSTRAP_SEED = 0
+HS1_MEAN_SESSIONS = 120
+HS1_MEAN_MIN = 60
+HS1_CHANGE_LAG = 5
+
+# Protocol §6. Offsets are sessions relative to day 0.
+EVENT_START = date(2012, 1, 1)
+EVENT_END = date(2026, 4, 29)
+# Accepted at this time or later: day 0 is the next session.
+CLOSE_TIME = time(16, 0)
+SUE_QUARTERS = 8
+MIN_PRIOR_QUARTERS = 12
+WINSOR_P_LOW = 0.01
+WINSOR_P_HIGH = 0.99
+MARKET_MODEL_START_OFFSET = -250
+MARKET_MODEL_END_OFFSET = -21
+EVENT_EXCLUDE_START_OFFSET = -1
+EVENT_EXCLUDE_END_OFFSET = 2
+MIN_ESTIMATION_SESSIONS = 150
+CAR_START_OFFSET = 0
+CAR_END_OFFSET = 1
+MIN_FIRM_RELEASES = 20
+E3_START_YEAR = 2012
+E3_START_QUARTER = 1
+E3_END_YEAR = 2026
+E3_END_QUARTER = 1
+E3_MIN_EVENTS = 30
+E3_TRIM = 0.20
+MIN_EARLIER_EVENTS = 4
+SKEW_LAG_FAR = 6
+SKEW_LAG_NEAR = 1
+PLACEBO_SESSIONS = 5
+PLACEBO_RV_BAND = 0.20
+PERMUTATION_DRAWS = 10000
+PERMUTATION_SEED = 0
+REVENUE_TAGS = ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet")
+
+# Protocol §8.
+HOLM_ALPHA = 0.05
+HOLM_N_TESTS = 5
+
+# BUILD §1.1 and §4. Session dates run wider than membership so prev_date exists.
+CALENDAR_NAME = "XNYS"
+SESSION_START = date(2010, 1, 4)
+SESSION_END = LAST_INCLUDED_DATE
+MEMBER_START = date(2011, 1, 3)
+MEMBER_END = LAST_INCLUDED_DATE
+OPTION_START = date(2024, 1, 2)
+OPTION_END = LAST_INCLUDED_DATE
+EXPIRY_FIRST = date(2024, 1, 19)
+EXPIRY_LAST = date(2026, 8, 21)
+STOCK_PULL_START = date(2023, 1, 1)
+S2_MEMBER_START = date(2012, 1, 3)
+TREASURY_FIRST_YEAR = 2023
+TREASURY_LAST_YEAR = 2026
+PILOT_RANK_DATE = date(2025, 1, 31)
+
+# BUILD §5. r = 2 * ln(1 + y/200), with y the par yield in percent.
+MIN_DAYS = 7
+MAX_DAYS = 120
+MIN_STRIKE_RATIO = 0.75
+MAX_STRIKE_RATIO = 1.25
+YEAR_DAYS = 365
+IV_MIN = 0.01
+IV_MAX = 5.0
+IV_XTOL = 1e-8
+ELIGIBLE_MIN = 36
+CONTRACT_SIZE = 100
+STRIKE_STEP = 0.50
+BAR_BATCH = 100
+PAGE_LIMIT = 10000
+RATE_FACTOR = 2
+RATE_DIVISOR = 200
+EPS_TAG = "EarningsPerShareDiluted"
+SHARES_TAG = "WeightedAverageNumberOfDilutedSharesOutstanding"
+EPS_UNIT = "USD/shares"
+SHARES_UNIT = "shares"
+E3_PATHS = 10000
+E3_GRID = 1000
+E3_SEED = 0
+NW_LAG_COEFFICIENT = 4
+NW_LAG_BASE = 100
+NW_LAG_EXPONENT = 2 / 9
+PLACEBO_SEED = 0
+
+# BUILD F3. {underlying} is replaced with the ticker.
+CONTRACT_SYMBOL = r"^{underlying}\d{6}[CP]\d{8}$"
+FILING_FORMS = ("8-K", "8-K/A")
+EARNINGS_ITEM = "2.02"
+OPTION_TYPES = ("C", "P")
+ADJUSTMENTS = ("raw", "all")
+CIK_ORIGINS = ("sec_tickers", "manual")
+
+# BUILD F5 and F7. Seconds between requests.
+TIINGO_PACE_S = 75
+SEC_PACE_S = 0.15
+# PLAN S0.5. No wait is stated for a 5xx response, so none is stored here.
+HTTP_MAX_TRIES = 4
+HTTP_WAIT_429_S = 60
+
+# Appendix A.
+ALPACA_TRADING = "https://paper-api.alpaca.markets"
+ALPACA_DATA = "https://data.alpaca.markets"
+TIINGO = "https://api.tiingo.com"
+SEC_DATA = "https://data.sec.gov"
+SEC_WWW = "https://www.sec.gov"
+TREASURY_URL = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}"
+
+ALPACA_KEY_ENV = "ALPACA_API_KEY_ID"
+ALPACA_SECRET_ENV = "ALPACA_API_SECRET_KEY"
+TIINGO_KEY_ENV = "TIINGO_API_KEY"
+SEC_USER_AGENT_ENV = "SEC_USER_AGENT"
+ALPACA_KEY_HEADER = "APCA-API-KEY-ID"
+ALPACA_SECRET_HEADER = "APCA-API-SECRET-KEY"

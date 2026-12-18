@@ -43,3 +43,4 @@ Read first: `docs/v2/STATE.md`, then `docs/v2/PLAN.md`. Spec: `docs/v2/BUILD.md`
 <!-- Append short durable facts: a library quirk, an API detail, a test trick. One line each, with the date. -->
 - 2026-12-18: the owner's laptop CPU has no AVX. DuckDB is pinned to 1.1.3; 2.x crashes on import. Keep the pin in pyproject.toml.
 - 2026-12-18: git cannot read ~/.gitconfig in the sandbox. Commit with GIT_CONFIG_GLOBAL=/dev/null and GIT_CONFIG_SYSTEM=/dev/null. user.name is already in .git/config. Do not change git config.
+- 2026-12-18: DuckDB 1.1.3 `execute` runs a whole script. `run_sql_file` is one call. `raw_schema.sql` is `CREATE TABLE IF NOT EXISTS`, so a second apply does not error and does not alter a table that already exists.
