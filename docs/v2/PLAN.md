@@ -6,7 +6,7 @@ Rules:
 - The builder adds newly found tasks under the current stage.
 - Spec references point to `docs/v2/BUILD.md` (B§) and `docs/protocol_v2.md` (P§).
 
-Current stage: **0**
+Current stage: **1**
 
 ## Stage 0: setup
 - [x] S0.1 [DAN] Git: tag `v1-final`, create branch `v2`, remove v1 files, add the bootstrap files, push (RUNBOOK §2). Done by the owner in the first commit.
@@ -16,7 +16,7 @@ Current stage: **0**
 - [x] S0.5 [AGENT] `v2/http.py`. Tests: pacing with a fake clock; retries on 429 and 5xx (at most 4 tries, 60 s wait on 429); `http_log` never stores a key or a token.
 - [x] S0.6 [AGENT] `v2/ledger.py`. Tests: a record has the protocol commit, the code commit, the snapshot and the results; appending never rewrites earlier lines.
 - [x] S0.7 [AGENT] `v2/calendar_job.py` → `session` (B§4 F1). Tests: 2025-04-18 (Good Friday) absent; prev_date and next_date are correct around a holiday.
-- [ ] S0.8 [AGENT] Stage 0 summary in STATE.md. No STOP: continue with Stage 1.
+- [x] S0.8 [AGENT] Stage 0 summary in STATE.md. No STOP: continue with Stage 1.
 
 ## Stage 1: sources and checks (P§1, P§2)
 - [ ] S1.1 [AGENT] `v2/members.py` → `member_day`; `checks membership` writes `docs/v2/checks/membership.md` with 15 changes, one per year 2012–2026, and an empty column for the Nasdaq announcement. Tests: README examples of the package (AMZN on 2020-06-01; OKTA by year); daily member counts between 100 and 109.

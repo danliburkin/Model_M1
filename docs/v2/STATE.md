@@ -10,14 +10,14 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 0.
-- S0.1–S0.7 are done. The builder continues at S0.8.
+- Stage: 1.
+- Stage 0 is done (S0.1–S0.8). The builder continues at S1.1.
 
 ## Last task
-- 2026-12-18: S0.7. `v2/calendar_job.py` writes XNYS sessions from 2010-01-04 through 2026-04-30. `prev_date` and `next_date` are the neighboring sessions; 2025-04-18 (Good Friday) is absent. Files: `v2/calendar_job.py`, `tests/test_calendar_job.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 43 passed.
+- 2026-12-18: S0.8. Stage 0 summary. Current stage is now 1. No code change and no `.ralph/STOP` (PLAN says continue with Stage 1). Files: `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 43 passed.
 
 ## Next
-- S0.8 [AGENT] Stage 0 summary in STATE.md. No STOP: continue with Stage 1.
+- S1.1 [AGENT] `v2/members.py` → `member_day`; `checks membership` writes `docs/v2/checks/membership.md` with 15 changes, one per year 2012–2026, and an empty column for the Nasdaq announcement. Tests: README examples of the package (AMZN on 2020-06-01; OKTA by year); daily member counts between 100 and 109.
 
 ## Test status
 - 2026-12-18: `python -m pytest -q` — 43 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
@@ -51,12 +51,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
 - BUILD §2.2 names `protocol_commit`, `code_commit`, `snapshot` and `append`. `record` is added so one call fills the protocol §10 line.
+- BUILD §7 lists "the stage is done" as a `.ralph/STOP` reason. PLAN S0.8 says "No STOP: continue with Stage 1", so this run advances the current stage to 1 and does not write a stop file.
 
 ## Open problems and questions for the owner
 - (none yet)
 
 ## Stage summaries
-- (none yet)
+- Stage 0 (setup), 2026-12-18. What exists: `pyproject.toml` (distribution `model-m1` 2.0.0; packages `v2`, `app`, `research`); `v2/config.py`; `v2/db.py` with `v2/sql/raw_schema.sql`; `v2/http.py` (`get_json`, `get_text`, `http_log`); `v2/ledger.py` (`record`, `append`, snapshot of base tables); `v2/calendar_job.py` (XNYS rows in `session` plus one `job_log` row). The README section "v2: how to run" points at RUNBOOK. How to run: `source .venv/bin/activate`, then `python -m pytest -q`. The owner runs `python -m v2.calendar_job` (no date arguments; the window is 2010-01-04 through 2026-04-30), which writes `data/raw.duckdb`. Known limits: no membership, CIK map, downloads, research schema, surface, studies or GUI yet. Sessions stop at 2026-04-30, so the holdout is not stored; 2025-04-18 is absent; the first `prev_date` and the last `next_date` are NULL. Applying `raw_schema.sql` again does not alter a table that already exists. HTTP tries at most 4 times, waits 60 s on 429, and adds no extra wait after a 5xx. Tests: 43 passed. The scikit-learn `LogisticRegression(C=...)` warning and joblib's serial fallback in the sandbox are expected.
 
 ## History
 - 2026-12-17 Bootstrap.
@@ -65,3 +66,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S0.4: `v2/config.py`, `v2/db.py` and `v2/sql/raw_schema.sql`. 20 tests passed.
 - 2026-12-18 S0.5: `v2/http.py` pacing, retries, and `http_log` without keys. 33 tests passed.
 - 2026-12-18 S0.6: `v2/ledger.py` appends one JSON line and does not rewrite earlier lines. 37 tests passed.
+- 2026-12-18 S0.7: `v2/calendar_job.py` writes XNYS sessions from 2010-01-04 through 2026-04-30. 43 tests passed.
