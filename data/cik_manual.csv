@@ -1,1 +1,88 @@
 ticker,valid_from,valid_to,cik,company,note
+ALTR,2011-01-03,,768251,Altera Corp,Tiingo returns Altair Engineering which later used ALTR
+ALXN,2011-01-03,,899866,Alexion Pharmaceuticals Inc,
+ANSS,2011-01-03,,1013462,ANSYS Inc,Tiingo returns an ETF which later used ANSS
+APOL,2011-01-03,,929887,Apollo Education Group Inc,
+ATVI,2011-01-03,,718877,Activision Blizzard Inc,
+BBBY,2011-01-03,,886158,Bed Bath & Beyond Inc,no Tiingo name
+BMC,2011-01-03,,835729,BMC Software Inc,
+BRCM,2011-01-03,,1054374,Broadcom Corp,the old Broadcom Corporation
+CA,2011-01-03,,356028,CA Inc,formerly Computer Associates; Tiingo returns an ETF
+CELG,2011-01-03,,816284,Celgene Corp,
+CEPH,2011-01-03,,873364,Cephalon Inc,
+CERN,2011-01-03,,804753,Cerner Corp,
+CTRP,2011-01-03,,1269238,Ctrip.com International (Trip.com Group),no Tiingo name
+CTRX,2011-01-03,,1363851,Catamaran Corp,formerly SXC Health Solutions
+CTXS,2011-01-03,,877890,Citrix Systems Inc,
+DISCA,2011-01-03,,1437107,Discovery Communications Inc,later Warner Bros. Discovery
+DISCK,2011-01-03,,1437107,Discovery Communications Inc,later Warner Bros. Discovery
+DISH,2011-01-03,,1001082,DISH Network Corp,
+DTV,2011-01-03,,1465112,DIRECTV,Tiingo returns DTE Energy units which later used DTV
+EA,2011-01-03,,712515,Electronic Arts Inc,
+ENDP,2011-01-03,,1593034,Endo International plc,no Tiingo name
+ERTS,2011-01-03,,712515,Electronic Arts Inc,EA's ticker before December 2011
+ESRX,2011-01-03,2012-04-01,885721,Express Scripts Inc,before the Medco merger of 2012-04-02
+ESRX,2012-04-02,,1532063,Express Scripts Holding Co,from the Medco merger of 2012-04-02
+FB,2011-01-03,,1326801,Facebook Inc,now Meta Platforms; Tiingo returns an ETF
+FLIR,2011-01-03,,354908,FLIR Systems Inc,
+GENZ,2011-01-03,,732485,Genzyme Corp,Tiingo returns a VanEck ETF
+GMCR,2011-01-03,,909954,Green Mountain Coffee Roasters Inc,later Keurig Green Mountain
+HANS,2011-01-03,,865752,Hansen Natural Corp,renamed Monster Beverage with the same CIK
+HOLX,2011-01-03,,859737,Hologic Inc,
+JOYG,2011-01-03,,801898,Joy Global Inc,no Tiingo name
+KFT,2011-01-03,,1103982,Kraft Foods Inc,renamed Mondelez International
+KRFT,2011-01-03,,1545158,Kraft Foods Group Inc,
+LINTA,2011-01-03,,1355096,Liberty Interactive Corp,later Qurate Retail
+LLTC,2011-01-03,,791907,Linear Technology Corp,
+LMCA,2011-01-03,2013-01-14,1507934,Liberty Media Corp (renamed Starz),the old Liberty Media before the January 2013 spin-off
+LMCA,2013-01-15,,1560385,Liberty Media Corp (formerly Liberty Spinco),the spun-off company that took LMCA
+LMCK,2011-01-03,,1560385,Liberty Media Corp,
+LSXMA,2011-01-03,,1560385,Liberty Media Corp,Liberty SiriusXM tracking stock
+LSXMK,2011-01-03,,1560385,Liberty Media Corp,Liberty SiriusXM tracking stock
+MXIM,2011-01-03,,743316,Maxim Integrated Products Inc,
+MYL,2011-01-03,2015-02-26,69499,Mylan Inc,before Mylan N.V. took over on 2015-02-27
+MYL,2015-02-27,,1623613,Mylan N.V.,from 2015-02-27
+NIHD,2011-01-03,,1037016,NII Holdings Inc,
+NLOK,2011-01-03,,849399,NortonLifeLock Inc,formerly Symantec with the same CIK
+NUAN,2011-01-03,,1002517,Nuance Communications Inc,formerly ScanSoft
+PCLN,2011-01-03,,1075531,Priceline Group Inc,now Booking Holdings; Tiingo returns an ETF
+QRTEA,2011-01-03,,1355096,Qurate Retail Inc,formerly Liberty Interactive
+QVCA,2011-01-03,,1355096,Liberty Interactive Corp,QVC Group tracking stock
+RIMM,2011-01-03,,1070235,Research In Motion Ltd,now BlackBerry
+SGEN,2011-01-03,,1060736,Seagen Inc,
+SHLD,2011-01-03,,1310067,Sears Holdings Corp,Tiingo returns an ETF
+SHPG,2011-01-03,,936402,Shire plc,
+SIAL,2011-01-03,,90185,Sigma-Aldrich Corp,the lower of two CIKs with this name
+SPLK,2011-01-03,,1353283,Splunk Inc,
+SPLS,2011-01-03,,791519,Staples Inc,Tiingo returns an ETF
+SRCL,2011-01-03,,861878,Stericycle Inc,
+STRZA,2011-01-03,,1507934,Starz,the old Liberty Media renamed
+SYMC,2011-01-03,,849399,Symantec Corp,
+VIAB,2011-01-03,,1339947,Viacom Inc,the Viacom created in 2005
+VMED,2011-01-03,,1270400,Virgin Media Inc,
+WBA,2011-01-03,,1618921,Walgreens Boots Alliance Inc,
+WBD,2011-01-03,,1437107,Warner Bros. Discovery Inc,
+WCRX,2011-01-03,,1323854,Warner Chilcott plc,
+WFM,2011-01-03,,865436,Whole Foods Market Inc,
+WFMI,2011-01-03,,865436,Whole Foods Market Inc,the ticker before WFM
+WLTW,2011-01-03,,1140536,Willis Towers Watson plc,no Tiingo name
+XLNX,2011-01-03,,743988,Xilinx Inc,
+YHOO,2011-01-03,,1011006,Yahoo Inc,later Altaba
+AVGO,2011-01-03,2016-01-31,1441634,Avago Technologies Ltd,reused: Broadcom Ltd from February 2016
+AVGO,2016-02-01,2018-04-04,1649338,Broadcom Ltd,reused: Broadcom Inc trades from 2018-04-05
+BATRA,2011-01-03,2016-12-31,1560385,Liberty Media Corp,reused: now Atlanta Braves Holdings (CIK 1958140)
+BATRK,2011-01-03,2016-12-31,1560385,Liberty Media Corp,reused: now Atlanta Braves Holdings (CIK 1958140)
+DELL,2011-01-03,2013-12-31,826083,Dell Inc,reused: now Dell Technologies (CIK 1571996)
+FOX,2011-01-03,2019-03-18,1308161,Twenty-First Century Fox Inc,reused: Fox Corp from 2019-03-19 (Nasdaq ECA2019-26)
+FOXA,2011-01-03,2019-03-18,1308161,Twenty-First Century Fox Inc,reused: Fox Corp from 2019-03-19 (Nasdaq ECA2019-26)
+GOLD,2011-01-03,2013-12-31,1175580,Randgold Resources Ltd,reused: Barrick used GOLD on NYSE from 2019-01-02 to 2025-05-08
+GOOG,2011-01-03,2015-10-02,1288776,Google Inc,reused: Alphabet is the successor issuer from 2015-10-02
+GOOGL,2011-01-03,2015-10-02,1288776,Google Inc,reused: Alphabet is the successor issuer from 2015-10-02
+LBTYA,2011-01-03,2013-06-07,1316631,Liberty Global Inc,reused: Liberty Global plc trades from 2013-06-10
+LIFE,2011-01-03,2014-12-31,1073431,Life Technologies Corp,reused: LIFE is now another company's ticker
+LILA,2011-01-03,2016-12-31,1570585,Liberty Global plc,reused: LiLAC tracking stock; now Liberty Latin America (CIK 1712184)
+LILAK,2011-01-03,2016-12-31,1570585,Liberty Global plc,reused: LiLAC tracking stock; now Liberty Latin America (CIK 1712184)
+MRVL,2011-01-03,2021-04-19,1058057,Marvell Technology Group Ltd,reused: Marvell Technology Inc from 2021-04-20
+NWSA,2011-01-03,2013-06-28,1308161,News Corp (later Twenty-First Century Fox),reused: the new News Corp from 2013-07-01
+SIRI,2011-01-03,2024-06-30,908937,Sirius XM Holdings Inc,reused: the 2024 merger gave SIRI a new parent
+SNDK,2011-01-03,2016-12-31,1000180,SanDisk Corp,reused: the 2025 Sandisk is CIK 2023554
