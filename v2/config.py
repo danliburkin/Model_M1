@@ -246,6 +246,16 @@ OPTION_CONTRACT_STATUS = "inactive"
 OPTION_TIMEFRAME = "1Day"
 FILING_FORMS = ("8-K", "8-K/A")
 EARNINGS_ITEM = "2.02"
+# PLAN S3.1. Periodic reports stored for the reused-ticker check.
+PERIODIC_FORMS = ("10-K", "10-Q", "20-F", "40-F")
+# BUILD F7.2. The first date in this many characters of the exhibit is the release date.
+RELEASE_TEXT_CHARS = 3000
+EXHIBIT_PREFIX = "EX-99"
+PARSE_UNREADABLE = "unreadable"
+# BUILD §5.20. companyfacts keeps these tags and every unit published for them.
+FACT_TAGS = (EPS_TAG,) + REVENUE_TAGS + (SHARES_TAG,)
+SEC_SOURCE = "sec"
+CIK_WIDTH = 10
 OPTION_TYPES = ("C", "P")
 ADJUSTMENTS = ("raw", "all")
 CIK_ORIGINS = ("sec_tickers", "manual")

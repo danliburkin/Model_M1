@@ -129,6 +129,15 @@ CREATE TABLE IF NOT EXISTS sec_fact (
     PRIMARY KEY (cik, tag, unit, start_date, end_date, accession)
 );
 
+-- PLAN S3.1. One row per periodic filing, for the reused-ticker check.
+CREATE TABLE IF NOT EXISTS sec_periodic (
+    cik BIGINT,
+    accession VARCHAR,
+    form VARCHAR NOT NULL CHECK (form IN ('10-K', '10-Q', '20-F', '40-F')),
+    filing_date DATE,
+    PRIMARY KEY (cik, accession)
+);
+
 CREATE TABLE IF NOT EXISTS http_log (
     called_at TIMESTAMP,
     source VARCHAR,

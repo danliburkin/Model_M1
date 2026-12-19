@@ -144,6 +144,15 @@ TABLES = {
             "filed": "DATE",
         },
     },
+    "sec_periodic": {
+        "pk": ["cik", "accession"],
+        "columns": {
+            "cik": "BIGINT",
+            "accession": "VARCHAR",
+            "form": "VARCHAR",
+            "filing_date": "DATE",
+        },
+    },
     "http_log": {
         "pk": [],
         "columns": {
@@ -267,8 +276,17 @@ def test_enumerated_values_match_the_spec() -> None:
             "INSERT INTO cik_map (ticker, valid_from, origin) VALUES (?, '2024-01-02', ?)",
             [origin, origin],
         )
+    for form in config.PERIODIC_FORMS:
+        con.execute(
+            "INSERT INTO sec_periodic (cik, accession, form) VALUES (1, ?, ?)",
+            [form, form],
+        )
     with pytest.raises(duckdb.ConstraintException):
         con.execute("INSERT INTO sec_filing (accession, form) VALUES ('x', '10-K')")
+    with pytest.raises(duckdb.ConstraintException):
+        con.execute(
+            "INSERT INTO sec_periodic (cik, accession, form) VALUES (1, 'x', '8-K')"
+        )
     with pytest.raises(duckdb.ConstraintException):
         con.execute("INSERT INTO option_contract (contract, type) VALUES ('x', 'call')")
     with pytest.raises(duckdb.ConstraintException):

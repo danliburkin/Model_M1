@@ -237,6 +237,17 @@ def test_build_choices_equal_the_build_spec() -> None:
     assert config.PLACEBO_SEED == 0
     assert config.FILING_FORMS == ("8-K", "8-K/A")
     assert config.EARNINGS_ITEM == "2.02"
+    assert config.PERIODIC_FORMS == ("10-K", "10-Q", "20-F", "40-F")
+    assert config.RELEASE_TEXT_CHARS == 3000
+    assert config.EXHIBIT_PREFIX == "EX-99"
+    assert config.PARSE_UNREADABLE == "unreadable"
+    assert config.FACT_TAGS == (
+        config.EPS_TAG,
+        *config.REVENUE_TAGS,
+        config.SHARES_TAG,
+    )
+    assert config.SEC_SOURCE == "sec"
+    assert config.CIK_WIDTH == 10
     assert config.OPTION_TYPES == ("C", "P")
     assert config.ADJUSTMENTS == ("raw", "all")
     assert config.CIK_ORIGINS == ("sec_tickers", "manual")

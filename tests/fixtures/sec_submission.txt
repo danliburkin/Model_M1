@@ -1,0 +1,20 @@
+<SEC-HEADER>0000320193-24-000006.hdr.sgml : 20240201
+<ACCEPTANCE-DATETIME>20240201163055
+<ACCESSION-NUMBER>0000320193-24-000006
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>8-K
+<SEQUENCE>1
+<FILENAME>aapl-20240201.htm
+<TEXT>
+<html>Cover of the current report. January 15, 2024 is not the exhibit date.</html>
+</TEXT>
+</DOCUMENT>
+<DOCUMENT>
+<TYPE>EX-99.1
+<SEQUENCE>2
+<FILENAME>a8-kex991.htm
+<TEXT>
+<html><body>Apple reports first quarter results. Cupertino, California — February 1, 2024.</body></html>
+</TEXT>
+</DOCUMENT>

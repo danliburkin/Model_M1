@@ -1,0 +1,215 @@
+"""SEC pull on fixtures: paging, Item 2.02 documents, facts, resume."""
+
+import json
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from v2 import config, db, http, pull_sec
+
+AGENT = "Example Research research@example.com"
+FIXTURES = Path(__file__).parent / "fixtures"
+CIK = 320193
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = datetime(2026, 4, 30, 12, 0, 0)
+        self.slept = []
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now = self.now + timedelta(seconds=seconds)
+
+
+class Response:
+    def __init__(self, payload, status_code: int = 200) -> None:
+        self.status_code = status_code
+        self.payload = payload
+        self.text = payload if isinstance(payload, str) else ""
+
+    def json(self):
+        if isinstance(self.payload, str):
+            raise ValueError("not json")
+        return self.payload
+
+
+class FakeGet:
+    def __init__(self, pages: dict) -> None:
+        self.pages = pages
+        self.calls = []
+
+    def __call__(self, url, params=None, headers=None, timeout=None):
+        self.calls.append({"url": url, "headers": headers, "timeout": timeout})
+        if url not in self.pages:
+            raise AssertionError(f"unexpected SEC request {url}")
+        return Response(self.pages[url])
+
+
+class Boom:
+    def __call__(self, url, params=None, headers=None, timeout=None):
+        raise AssertionError("a finished SEC request was sent again")
+
+
+@pytest.fixture(autouse=True)
+def fresh_pace():
+    http._last_call.clear()
+    yield
+    http._last_call.clear()
+
+
+def _load_json(name: str):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def _load_text(name: str) -> str:
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+def _con():
+    con = db.connect(":memory:")
+    db.run_sql_file(con, config.RAW_SCHEMA)
+    con.execute(
+        """
+        INSERT INTO cik_map (ticker, valid_from, valid_to, cik, company, origin)
+        VALUES ('AAPL', '2011-01-03', NULL, ?, 'Apple Inc.', 'sec_tickers')
+        """,
+        [CIK],
+    )
+    return con
+
+
+def _pages() -> dict:
+    return {
+        "https://data.sec.gov/submissions/CIK0000320193.json": _load_json(
+            "sec_submissions_recent.json"
+        ),
+        "https://data.sec.gov/submissions/CIK0000320193-submissions-001.json": _load_json(
+            "sec_submissions_001.json"
+        ),
+        (
+            "https://www.sec.gov/Archives/edgar/data/320193/"
+            "000032019324000006/0000320193-24-000006.txt"
+        ): _load_text("sec_submission.txt"),
+        (
+            "https://www.sec.gov/Archives/edgar/data/320193/"
+            "000032019315000001/0000320193-15-000001.txt"
+        ): _load_text("sec_submission.txt"),
+        "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json": _load_json(
+            "sec_companyfacts.json"
+        ),
+    }
+
+
+def _run(con, get, part, clock=None):
+    if clock is None:
+        clock = Clock()
+    return pull_sec.run(con, get, AGENT, part, clock=clock, sleep=clock.sleep)
+
+
+def test_filings_files_paging_stores_recent_and_older_rows() -> None:
+    con = _con()
+    fake = FakeGet(_pages())
+    written = _run(con, fake, "filings")
+    filings = con.execute(
+        "SELECT accession, form, items FROM sec_filing ORDER BY accession"
+    ).fetchall()
+    periodic = con.execute(
+        "SELECT accession, form, filing_date FROM sec_periodic ORDER BY accession"
+    ).fetchall()
+    urls = [call["url"] for call in fake.calls]
+    assert urls == [
+        "https://data.sec.gov/submissions/CIK0000320193.json",
+        "https://data.sec.gov/submissions/CIK0000320193-submissions-001.json",
+    ]
+    assert fake.calls[0]["headers"]["User-Agent"] == AGENT
+    assert filings == [
+        ("0000320193-15-000001", "8-K", "2.02,9.01"),
+        ("0000320193-24-000006", "8-K", "2.02,9.01"),
+        ("0000320193-24-000008", "8-K", "9.01"),
+    ]
+    assert periodic == [
+        ("0000320193-15-000002", "10-K", date(2015, 1, 28)),
+        ("0000320193-24-000007", "10-Q", date(2024, 2, 2)),
+    ]
+    assert written == 5
+
+
+def test_documents_fetch_only_item_2_02_and_parse_the_exhibit() -> None:
+    con = _con()
+    _run(con, FakeGet(_pages()), "filings")
+    fake = FakeGet(_pages())
+    written = _run(con, fake, "documents")
+    rows = con.execute(
+        """
+        SELECT accession, acceptance_header, exhibit_type, release_date, parse_status
+        FROM sec_document
+        ORDER BY accession
+        """
+    ).fetchall()
+    urls = [call["url"] for call in fake.calls]
+    assert urls == [
+        (
+            "https://www.sec.gov/Archives/edgar/data/320193/"
+            "000032019315000001/0000320193-15-000001.txt"
+        ),
+        (
+            "https://www.sec.gov/Archives/edgar/data/320193/"
+            "000032019324000006/0000320193-24-000006.txt"
+        ),
+    ]
+    assert rows == [
+        ("0000320193-15-000001", "20240201163055", "EX-99.1", date(2024, 2, 1), None),
+        ("0000320193-24-000006", "20240201163055", "EX-99.1", date(2024, 2, 1), None),
+    ]
+    assert written == 2
+
+
+def test_facts_store_companyfacts_units() -> None:
+    con = _con()
+    fake = FakeGet(_pages())
+    written = _run(con, fake, "facts")
+    units = con.execute(
+        "SELECT tag, unit FROM sec_fact ORDER BY tag, unit, accession"
+    ).fetchall()
+    assert ("EarningsPerShareDiluted", "USD/shares") in units
+    assert ("EarningsPerShareDiluted", "pure") in units
+    assert ("Revenues", "USD") in units
+    assert ("WeightedAverageNumberOfDilutedSharesOutstanding", "shares") in units
+    assert written == 4
+    assert fake.calls[0]["url"].endswith("CIK0000320193.json")
+
+
+def test_rerun_skips_an_ok_cik_and_accession() -> None:
+    con = _con()
+    clock = Clock()
+    _run(con, FakeGet(_pages()), "filings", clock)
+    _run(con, FakeGet(_pages()), "documents", clock)
+    _run(con, FakeGet(_pages()), "facts", clock)
+    assert _run(con, Boom(), "filings", clock) == 0
+    assert _run(con, Boom(), "documents", clock) == 0
+    assert _run(con, Boom(), "facts", clock) == 0
+
+
+def test_second_sec_call_waits_the_pace() -> None:
+    con = _con()
+    clock = Clock()
+    _run(con, FakeGet(_pages()), "filings", clock)
+    assert clock.slept == [config.SEC_PACE_S]
+
+
+def test_empty_user_agent_raises_before_a_request() -> None:
+    con = _con()
+    with pytest.raises(RuntimeError, match="SEC_USER_AGENT"):
+        pull_sec.run(con, Boom(), "  ", "filings")
+
+
+def test_empty_cik_map_raises() -> None:
+    con = db.connect(":memory:")
+    db.run_sql_file(con, config.RAW_SCHEMA)
+    with pytest.raises(RuntimeError, match="cik_map"):
+        pull_sec.run(con, Boom(), AGENT, "filings")

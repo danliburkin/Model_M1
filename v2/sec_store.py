@@ -1,0 +1,85 @@
+"""Replace one CIK's SEC rows, or one document, and write job_log."""
+
+from __future__ import annotations
+
+JOB = "pull_sec"
+
+
+def replace_filings(con, cik: int, filings: list[tuple], periodic: list[tuple]) -> int:
+    """Delete this CIK's filings, then insert the new rows."""
+    con.execute("DELETE FROM sec_filing WHERE cik = ?", [cik])
+    con.execute("DELETE FROM sec_periodic WHERE cik = ?", [cik])
+    if filings:
+        con.executemany(
+            """
+            INSERT OR REPLACE INTO sec_filing (
+                accession, cik, form, items, filing_date, report_date,
+                acceptance_json, primary_document
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            filings,
+        )
+    if periodic:
+        con.executemany(
+            """
+            INSERT OR REPLACE INTO sec_periodic (cik, accession, form, filing_date)
+            VALUES (?, ?, ?, ?)
+            """,
+            periodic,
+        )
+    return len(filings) + len(periodic)
+
+
+def replace_facts(con, cik: int, rows: list[tuple]) -> int:
+    """Delete this CIK's facts, then insert the new rows."""
+    con.execute("DELETE FROM sec_fact WHERE cik = ?", [cik])
+    if rows:
+        con.executemany(
+            """
+            INSERT OR REPLACE INTO sec_fact (
+                cik, tag, unit, start_date, end_date, accession,
+                value, fy, fp, form, filed
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+    return len(rows)
+
+
+def write_document(con, accession: str, parsed: tuple) -> None:
+    header, exhibit, released, status = parsed
+    con.execute(
+        """
+        INSERT OR REPLACE INTO sec_document (
+            accession, acceptance_header, exhibit_type, release_date, parse_status
+        )
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        [accession, header, exhibit, released, status],
+    )
+
+
+def done(con, args: str) -> bool:
+    found = con.execute(
+        """
+        SELECT 1 FROM job_log
+        WHERE job = ? AND status = 'ok' AND args = ?
+        LIMIT 1
+        """,
+        [JOB, args],
+    ).fetchone()
+    return found is not None
+
+
+def log(con, args, started, finished, rows_written, status, note) -> None:
+    con.execute(
+        """
+        INSERT INTO job_log (
+            job, args, started_at, finished_at, rows_written, status, note
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        [JOB, args, started, finished, rows_written, status, note],
+    )
