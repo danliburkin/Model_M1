@@ -1,4 +1,4 @@
-"""Write source checks: membership, prices, the pilot, and CIK candidates."""
+"""Write source checks: membership, prices, the pilot, CIK candidates, coverage."""
 
 from __future__ import annotations
 
@@ -9,7 +9,15 @@ from pathlib import Path
 
 from nasdaq_100_ticker_history.changes import changes_before, changes_since
 
-from v2 import cik_candidates, config, db, pilot_rank, pilot_report, price_checks
+from v2 import (
+    cik_candidates,
+    config,
+    coverage_report,
+    db,
+    pilot_rank,
+    pilot_report,
+    price_checks,
+)
 
 
 @dataclass(frozen=True)
@@ -124,7 +132,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Write a source check.")
     parser.add_argument(
         "check",
-        choices=["membership", "prices", "pilot-pick", "pilot", "cik-candidates"],
+        choices=[
+            "membership",
+            "prices",
+            "pilot-pick",
+            "pilot",
+            "cik-candidates",
+            "coverage",
+        ],
     )
     args = parser.parse_args()
     if args.check == "membership":
@@ -135,6 +150,8 @@ def main() -> None:
         _print_median()
     elif args.check == "cik-candidates":
         cik_candidates.run_cli()
+    elif args.check == "coverage":
+        _write_coverage()
     else:
         _write_pilot()
 
@@ -151,6 +168,14 @@ def _write_pilot() -> None:
     con = db.connect("research", read_only=True)
     try:
         pilot_report.write_pilot(con)
+    finally:
+        con.close()
+
+
+def _write_coverage() -> None:
+    con = db.connect("research", read_only=True)
+    try:
+        coverage_report.write_coverage(con)
     finally:
         con.close()
 

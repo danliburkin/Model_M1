@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S4.1 is done. The owner is filling `data/cik_manual.csv` (S3.0b). No STOP.
+- Stage: 3. S4.2 is done. The owner is filling `data/cik_manual.csv` (S3.0b). No STOP.
 
 ## Last task
-- 2026-12-19: S4.1. Panel map heatmap (feature or flag, date range) and Company charts (`atm30`, `skew30`, `term`, day-0 lines). Files: `app/gui.py`, `app/panel_query.py`, `app/panel_figures.py`, `v2/config.py`, `tests/panel_db.py`, `tests/test_panel_query.py`, `tests/test_panel_figures.py`, `tests/test_gui.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 269 passed.
+- 2026-12-19: S4.2. `checks coverage` writes `docs/v2/checks/coverage.md` with usable and eligible counts per ticker and month, plus ticker totals. Files: `v2/coverage_report.py`, `v2/sql/coverage_counts.sql`, `v2/checks.py`, `v2/config.py`, `tests/coverage_db.py`, `tests/test_coverage_report.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 273 passed.
 
 ## Next
-- S4.2 [AGENT]. `checks coverage` → `docs/v2/checks/coverage.md`: usable and eligible counts per ticker and month.
+- S3.1 [AGENT]. `v2/pull_sec.py` filings, documents, facts. Also store `sec_periodic`.
 
 ## Test status
-- 2026-12-19: `python -m pytest -q` — 269 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-19: `python -m pytest -q` — 273 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -111,6 +111,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-19 (owner): `checks cik-candidates` ran 10:50–12:12 UTC: one SEC download (1,069,702 lookup rows, 4 empty names skipped) and 66 Tiingo meta calls, 56 found and 10 not found (404), with no 429.
 - Panel map reads `panel_day`, so QQQ and SPY are absent (they are not members). The field is `atm30`, `skew30`, `term`, `usable` or `eligible`. The date range is inclusive and defaults to the first and last panel dates. Flags are drawn as 0 or 1. A session the ticker was not a member is NaN. Tickers run A at the top.
 - Company tickers are `panel_day` union `surface_feature`, so QQQ and SPY can be drawn. The series is one row per session of that name; a missing feature stays null and the line breaks. Day-0 lines are `event` rows with `keep` true. Until `events` runs, the event table is empty and no line is drawn. Each feature is its own chart, because the three scales differ.
+- `checks coverage` reads research read-only, after `surface`. Members are counted on `member_day` rows in the option window. QQQ and SPY are counted on every session in that window. A day with no coverage row, or a false flag, is not usable and not eligible. The file has one row per ticker and calendar month, then ticker totals over the window. A coverage row for a name that is neither a member nor QQQ or SPY is left out. An empty option window raises. An `EXPLAIN (owner` line is kept. The builder does not write the real `coverage.md`; the owner runs the check at S4.3.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
