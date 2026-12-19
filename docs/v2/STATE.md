@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Ra is done (2 A, 5 B in `docs/v2/reviews/S3.Ra.md`). Next are S3.Rb and S3.Rc, then STOP for S3.3.
+- Stage: 3. S3.Ra (2 A, 5 B) and S3.Rb (1 A, 3 B) are done. Next is S3.Rc, then STOP for S3.3.
 
 ## Last task
-- 2026-12-19: S3.Ra. Review of S4.1, S4.2, S3.1, S3.2 and S3.2b. Wrote `docs/v2/reviews/S3.Ra.md` (2 A, 5 B). No code change. Files: `docs/v2/reviews/S3.Ra.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 318 passed.
+- 2026-12-19: S3.Rb. Catch-up review of `pull_stocks`, `pull_rates`, `pull_options`, `pull_tiingo`, `export` and `http`. Wrote `docs/v2/reviews/S3.Rb.md` (1 A, 3 B). No code change. Files: `docs/v2/reviews/S3.Rb.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 318 passed.
 
 ## Next
-- S3.Rb [AGENT]: catch-up review of `pull_stocks`, `pull_rates`, `pull_options`, `pull_tiingo`, `export` and `http` (`docs/v2/REVIEW.md`).
+- S3.Rc [AGENT]: catch-up review of `bs`, `surface`, `surface_points`, `surface_fit`, `surface_read`, `views.sql` and `coverage.sql` (`docs/v2/REVIEW.md`). Then STOP for S3.3.
 
 ## Test status
 - 2026-12-19: `python -m pytest -q` — 318 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -174,3 +174,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-19 S3.1: `pull_sec` writes filings, documents, facts and `sec_periodic`. 296 passed.
 - 2026-12-19 S3.2: `checks gaps` and `checks sec` write `gaps.md` and `sec.md`. 309 passed.
 - 2026-12-19 S3.2b: `checks reused` writes `reused.md`. 318 passed.
+- 2026-12-19 S3.Ra: review of S4.1, S4.2, S3.1, S3.2 and S3.2b. 2 A, 5 B. 318 passed.
