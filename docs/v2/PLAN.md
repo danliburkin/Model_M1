@@ -6,7 +6,7 @@ Rules:
 - The builder adds newly found tasks under the current stage.
 - Spec references point to `docs/v2/BUILD.md` (B§) and `docs/protocol_v2.md` (P§).
 
-Current stage: **2**
+Current stage: **3**
 
 ## Stage 0: setup
 - [x] S0.1 [DAN] Git: tag `v1-final`, create branch `v2`, remove v1 files, add the bootstrap files, push (RUNBOOK §2). Done by the owner in the first commit.
@@ -36,9 +36,10 @@ Current stage: **2**
 - [x] S2.6 [AGENT] `v2/synthetic.py`: the recovery test of P§3.7 as a pytest test (pass within 0.001 with no noise, both smiles) and `python -m v2.synthetic` writing `docs/v2/checks/synthetic.md` (error distribution at 2.5% and 5% price noise, seed 0).
 - [x] S2.7 [AGENT] `checks pilot-pick` (B§5.15) and `checks pilot` → `docs/v2/checks/pilot.md`: per ticker and expiry, points, fits, statuses, drop counts by filter, usable share.
 - [x] S2.8 [AGENT] `app/gui.py`, Surface page (B§9.1). Tests on the figure-building functions with a tiny database. Then STOP for S2.9.
-- [ ] S2.9 [DAN] Run the pilot (RUNBOOK §6.2); look at the Surface page; commit `pilot.md` and `synthetic.md`. Decide: proceed, or commit one amendment of the P§3 numbers before any outcome (P§3.6, P§9). Write the decision in STATE.md.
+- [x] S2.9 [DAN] Run the pilot (RUNBOOK §6.2); look at the Surface page; commit `pilot.md` and `synthetic.md`. Decide: proceed, or commit one amendment of the P§3 numbers before any outcome (P§3.6, P§9). Write the decision in STATE.md. Done 2026-12-19: proceed; the coverage decision moves to S4.3 (STATE.md).
 
 ## Stage 3: full downloads
+- [ ] S3.0a [AGENT] Option resume by window (found after the pilot). `pull_options` keys `job_log` by underlying, expiry, start and end, as `pull_stocks` does: an ok row skips only the same window, and an old row without a window never matches. A refetch deletes that underlying and expiry's bars inside the window, then inserts. Tests on fixtures: after an ok row for a February 2025 window, a wider window requests again and stores the missing sessions with no duplicate bars; rerunning the same window requests nothing. Mark the STATE.md decision that left the window out of the key as superseded.
 - [ ] S3.0 [AGENT] `checks cik-candidates` → `docs/v2/checks/cik_candidates.md` (P§1.5). For each member symbol that `ciks` reports unmapped: its membership ranges; name, start and end dates from Tiingo's meta endpoint `GET /tiingo/daily/<ticker>`; candidate CIKs from SEC `https://www.sec.gov/Archives/edgar/cik-lookup-data.txt` (entries `NAME:CIK:`, former names included). A candidate's normalised name equals the normalised Tiingo name (uppercase; punctuation and a trailing `/XX/` tag removed; spaces collapsed; a final INC, CORP, CORPORATION, CO, LTD, PLC, NV or LP removed). With no candidate, list up to 5 names that share the first word, ranked by `difflib` ratio. Tests on fixtures: normalisation; a symbol with two membership ranges; no Tiingo row; no candidate. Then STOP for S3.0b.
 - [ ] S3.0b [DAN] Run `python -m v2.checks cik-candidates`; pick one CIK and date range per symbol; fill `data/cik_manual.csv`; rerun `python -m v2.ciks` until it prints no symbol; commit `cik_candidates.md` and `data/cik_manual.csv`.
 - [ ] S3.1 [AGENT] `v2/pull_sec.py` filings, documents, facts (B§4 F7). Tests on fixtures: `filings.files` paging; Item 2.02 detection; header parse; EX-99 text and release date; companyfacts units. Also store (cik, form, filing_date) for forms 10-K, 10-Q, 20-F and 40-F in a raw table `sec_periodic`, for S3.2b.
@@ -49,7 +50,7 @@ Current stage: **2**
 ## Stage 4: surface for all names, panel pages
 - [ ] S4.1 [AGENT] GUI Panel map and Company pages (B§9.2–9.3), with tests.
 - [ ] S4.2 [AGENT] `checks coverage` → `docs/v2/checks/coverage.md`: usable and eligible counts per ticker and month. Then STOP for S4.3.
-- [ ] S4.3 [DAN] Run `surface` for all names and `checks coverage`; browse the GUI; commit.
+- [ ] S4.3 [DAN] Run `surface` for all names and `checks coverage`; browse the GUI; commit. Then decide the one pilot-based change to P§3 (P§3.6, P§9): none, or one amendment that restores coverage, committed with the coverage figures that forced it, before any S1 or S3 outcome. Write the decision in STATE.md.
 
 ## Stage 5: earnings inputs (no outcomes)
 - [ ] S5.1 [AGENT] `v2/events.py` (B§4 F10.1–F10.5). Tests: 15:59:59 → same session; 16:00:00 → next session; Friday 17:00 → Monday; holiday; the drop rule; first filing kept per quarter.
