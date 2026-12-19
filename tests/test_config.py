@@ -132,6 +132,7 @@ def test_paths_urls_and_pacing() -> None:
     assert config.COVERAGE_SQL == config.ROOT / "v2" / "sql" / "coverage.sql"
     assert config.COVERAGE_COUNTS_SQL == config.ROOT / "v2" / "sql" / "coverage_counts.sql"
     assert config.GAP_COUNTS_SQL == config.ROOT / "v2" / "sql" / "gap_counts.sql"
+    assert config.REUSED_YEARS_SQL == config.ROOT / "v2" / "sql" / "reused_years.sql"
     assert config.LEDGER_PATH == config.ROOT / "research" / "ledger.jsonl"
     assert config.FITS_PATH == config.ROOT / "research" / "fits.jsonl"
     assert config.CHECKS_DIR == config.ROOT / "docs" / "v2" / "checks"
@@ -239,6 +240,18 @@ def test_build_choices_equal_the_build_spec() -> None:
     assert config.FILING_FORMS == ("8-K", "8-K/A")
     assert config.EARNINGS_ITEM == "2.02"
     assert config.PERIODIC_FORMS == ("10-K", "10-Q", "20-F", "40-F")
+    assert config.REUSED_TICKERS == (
+        "LMCA",
+        "FOXA",
+        "FOX",
+        "GOOG",
+        "GOOGL",
+        "NWSA",
+        "AVGO",
+        "SIRI",
+        "DELL",
+        "SNDK",
+    )
     assert config.RELEASE_TEXT_CHARS == 3000
     assert config.EXHIBIT_PREFIX == "EX-99"
     assert config.PARSE_UNREADABLE == "unreadable"

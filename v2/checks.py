@@ -1,4 +1,4 @@
-"""Write source checks: membership, prices, the pilot, CIK candidates, coverage, gaps, SEC."""
+"""Write source checks: membership, prices, the pilot, CIK candidates, coverage, gaps, SEC, reused."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from v2 import (
     pilot_rank,
     pilot_report,
     price_checks,
+    reused_report,
     sec_report,
 )
 
@@ -143,6 +144,7 @@ def main() -> None:
             "coverage",
             "gaps",
             "sec",
+            "reused",
         ],
     )
     args = parser.parse_args()
@@ -160,6 +162,8 @@ def main() -> None:
         gap_report.run_cli()
     elif args.check == "sec":
         sec_report.run_cli()
+    elif args.check == "reused":
+        reused_report.run_cli()
     else:
         _write_pilot()
 

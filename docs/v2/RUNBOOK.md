@@ -233,9 +233,11 @@ python -m v2.pull_sec documents            # about 5,000 filings at 0.15 s each,
 python -m v2.pull_sec facts
 python -m v2.checks gaps                   # members with missing bars
 python -m v2.checks sec                    # acceptance times and CIK gaps
+python -m v2.checks reused                 # member years with no 10-K, 10-Q, 20-F or 40-F
 ```
 
 - **Gaps.** For each symbol in `gaps.md`, add a row to `data/ticker_alias.csv` (for example a renamed company), then rerun that pull.
+- **Reused tickers.** For each year in `reused.md`, correct `data/cik_manual.csv`, then rerun `python -m v2.ciks` and `python -m v2.pull_sec filings`.
 
 ```bash
 python -m v2.export

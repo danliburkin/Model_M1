@@ -17,6 +17,7 @@ COVERAGE_SQL = SQL_DIR / "coverage.sql"
 COVERAGE_COUNTS_SQL = SQL_DIR / "coverage_counts.sql"
 MEMBER_RANGES_SQL = SQL_DIR / "member_ranges.sql"
 GAP_COUNTS_SQL = SQL_DIR / "gap_counts.sql"
+REUSED_YEARS_SQL = SQL_DIR / "reused_years.sql"
 LEDGER_PATH = ROOT / "research" / "ledger.jsonl"
 FITS_PATH = ROOT / "research" / "fits.jsonl"
 CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
@@ -249,6 +250,19 @@ FILING_FORMS = ("8-K", "8-K/A")
 EARNINGS_ITEM = "2.02"
 # PLAN S3.1. Periodic reports stored for the reused-ticker check.
 PERIODIC_FORMS = ("10-K", "10-Q", "20-F", "40-F")
+# PLAN S3.2b. Known reused or share-class tickers, listed even when they do not fail.
+REUSED_TICKERS = (
+    "LMCA",
+    "FOXA",
+    "FOX",
+    "GOOG",
+    "GOOGL",
+    "NWSA",
+    "AVGO",
+    "SIRI",
+    "DELL",
+    "SNDK",
+)
 # BUILD F7.2. The first date in this many characters of the exhibit is the release date.
 RELEASE_TEXT_CHARS = 3000
 EXHIBIT_PREFIX = "EX-99"
