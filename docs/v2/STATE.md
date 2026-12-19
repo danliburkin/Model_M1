@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.0 is done. STOP is set for S3.0b.
+- Stage: 3. S4.1 is done. The owner is filling `data/cik_manual.csv` (S3.0b). No STOP.
 
 ## Last task
-- 2026-12-19: S3.0. `checks cik-candidates` writes membership ranges, Tiingo meta and SEC lookup matches for each unmapped symbol. Files: `v2/cik_candidates.py`, `v2/cik_names.py`, `v2/sql/member_ranges.sql`, `v2/checks.py`, `v2/config.py`, tests and fixtures, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 252 passed.
+- 2026-12-19: S4.1. Panel map heatmap (feature or flag, date range) and Company charts (`atm30`, `skew30`, `term`, day-0 lines). Files: `app/gui.py`, `app/panel_query.py`, `app/panel_figures.py`, `v2/config.py`, `tests/panel_db.py`, `tests/test_panel_query.py`, `tests/test_panel_figures.py`, `tests/test_gui.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 269 passed.
 
 ## Next
-- S3.0b [DAN]. Run `python -m v2.checks cik-candidates`; pick one CIK and date range per symbol; fill `data/cik_manual.csv`; rerun `python -m v2.ciks` until it prints no symbol; commit `cik_candidates.md` and `data/cik_manual.csv`.
+- S4.2 [AGENT]. `checks coverage` → `docs/v2/checks/coverage.md`: usable and eligible counts per ticker and month.
 
 ## Test status
-- 2026-12-19: `python -m pytest -q` — 252 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-19: `python -m pytest -q` — 269 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -109,6 +109,8 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-19 (owner, S3.0b): the real cik-lookup-data.txt has lines with an empty name (the file starts with `:0001003197:`), which the S3.0 parser rejected. The parser now skips empty-name and malformed lines, counts them in cik_candidates.md, and raises only when no row parses or more than 1% of non-blank lines are skipped. Lookup names are normalised once per run. Fixed in the lab, not by the loop.
 - 2026-12-19 (owner): S4.1 and S4.2 moved up into Stage 3, and S3.0b moved down to just before S3.3, so the builder writes code while the owner fills `data/cik_manual.csv`. Until the builder stops, the lab edits only that file and does not commit.
 - 2026-12-19 (owner): `checks cik-candidates` ran 10:50–12:12 UTC: one SEC download (1,069,702 lookup rows, 4 empty names skipped) and 66 Tiingo meta calls, 56 found and 10 not found (404), with no 429.
+- Panel map reads `panel_day`, so QQQ and SPY are absent (they are not members). The field is `atm30`, `skew30`, `term`, `usable` or `eligible`. The date range is inclusive and defaults to the first and last panel dates. Flags are drawn as 0 or 1. A session the ticker was not a member is NaN. Tickers run A at the top.
+- Company tickers are `panel_day` union `surface_feature`, so QQQ and SPY can be drawn. The series is one row per session of that name; a missing feature stays null and the line breaks. Day-0 lines are `event` rows with `keep` true. Until `events` runs, the event table is empty and no line is drawn. Each feature is its own chart, because the three scales differ.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -155,3 +157,5 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S2.7: pilot-pick ranks the median member; checks pilot writes pilot.md. 228 passed.
 - 2026-12-19 S2.8: Surface page with ticker, session slider, 3D IV, smile charts and the feature table. 239 passed. S2.9: owner proceeded; coverage decision moved to S4.3.
 - 2026-12-19 S3.0a: Option resume keys `job_log` by underlying, expiry, start and end. 242 passed.
+- 2026-12-19 S3.0: `checks cik-candidates` writes membership ranges, Tiingo meta and SEC lookup matches. 252 passed.
+- 2026-12-19 S4.1: Panel map heatmap and Company charts with day-0 lines. 269 passed.

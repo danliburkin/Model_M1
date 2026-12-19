@@ -309,3 +309,9 @@ ALIAS_COLUMNS = (
     "valid_to",
     "note",
 )
+# BUILD §9.2. The panel map draws one of these. Features are decimals; flags are 0 or 1.
+PANEL_MAP_FEATURES = ("atm30", "skew30", "term")
+PANEL_MAP_FLAGS = ("usable", "eligible")
+PANEL_MAP_FIELDS = PANEL_MAP_FEATURES + PANEL_MAP_FLAGS
+# BUILD §9.3. The company page draws these three over time.
+COMPANY_FEATURES = ("atm30", "skew30", "term")

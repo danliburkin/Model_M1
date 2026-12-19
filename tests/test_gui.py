@@ -1,4 +1,4 @@
-"""The Surface page opens the research database read-only."""
+"""The GUI opens the research database read-only."""
 
 from app import gui
 from v2 import config, db
