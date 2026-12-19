@@ -276,6 +276,8 @@ CIK_LOOKUP_URL = SEC_WWW + "/Archives/edgar/cik-lookup-data.txt"
 CIK_NAME_SUFFIXES = ("INC", "CORP", "CORPORATION", "CO", "LTD", "PLC", "NV", "LP")
 # When no normalised name matches, list this many names that share the first word.
 CIK_NEAR_LIMIT = 5
+# Empty-name and malformed lookup lines may be at most this share of non-blank lines.
+CIK_LOOKUP_MAX_SKIP_SHARE = 0.01
 TREASURY_URL = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}"
 # F6 states no wait. A 429 still waits HTTP_WAIT_429_S inside http.py.
 TREASURY_PACE_S = 0

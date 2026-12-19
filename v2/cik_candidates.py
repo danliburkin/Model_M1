@@ -47,19 +47,20 @@ def write_candidates(
     _require_members(con)
     tickers = ciks.unmapped_tickers(con)
     sections = []
+    parsed = None
     if tickers:
-        lookup = _lookup(con, get, user_agent, clock, sleep)
+        parsed = _lookup(con, get, user_agent, clock, sleep)
+        index = cik_names.prepare_lookup(parsed.rows)
         headers = pull_tiingo._headers(_require_key(tiingo_key))
         for ticker in tickers:
-            sections.append(_section(con, get, headers, lookup, ticker, clock, sleep))
+            sections.append(_section(con, get, headers, index, ticker, clock, sleep))
     target = config.CHECKS_DIR / "cik_candidates.md" if path is None else Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(report_text(sections), encoding="utf-8")
+    target.write_text(report_text(sections, parsed), encoding="utf-8")
     return target
 
 
-def report_text(sections: list[list[str]]) -> str:
-    """The whole check file."""
+def report_text(sections: list[list[str]], parsed=None) -> str:
     lines = [
         "# CIK candidates",
         "",
@@ -67,6 +68,9 @@ def report_text(sections: list[list[str]]) -> str:
         "Pick one CIK and date range, then add a row to data/cik_manual.csv.",
         "",
     ]
+    if parsed is not None:
+        lines.append(f"SEC lookup: {len(parsed.rows)} rows; skipped: {parsed.empty_names} with an empty name, {parsed.malformed} malformed")
+        lines.append("")
     if not sections:
         lines.append("No unmapped member symbols.")
         lines.append("")
@@ -105,7 +109,7 @@ def _require_key(key: str) -> str:
     return key.strip()
 
 
-def _lookup(con, get, user_agent: str, clock, sleep) -> list[tuple[str, int]]:
+def _lookup(con, get, user_agent: str, clock, sleep) -> cik_names.LookupParse:
     agent = (user_agent or "").strip()
     if not agent:
         raise RuntimeError("SEC_USER_AGENT is empty")
@@ -123,13 +127,13 @@ def _lookup(con, get, user_agent: str, clock, sleep) -> list[tuple[str, int]]:
     return cik_names.parse_lookup(text)
 
 
-def _section(con, get, headers, lookup, ticker, clock, sleep) -> list[str]:
+def _section(con, get, headers, index, ticker, clock, sleep) -> list[str]:
     ranges = membership_ranges(con, ticker)
     meta, error = _meta(con, get, headers, ticker, clock, sleep)
     lines = [f"## {ticker}", "", "Membership: " + _range_text(ranges), ""]
     lines.extend(_tiingo_lines(meta, error))
     lines.append("")
-    lines.extend(_candidate_lines(meta, lookup))
+    lines.extend(_candidate_lines(meta, index))
     lines.append("")
     return lines
 
@@ -178,16 +182,16 @@ def _tiingo_lines(meta, error) -> list[str]:
     return [f"Tiingo: {meta['name']}, {start} to {end}"]
 
 
-def _candidate_lines(meta, lookup) -> list[str]:
+def _candidate_lines(meta, index) -> list[str]:
     if meta is None:
         return ["Candidates: none (no Tiingo name)"]
-    exact = cik_names.exact_matches(meta["name"], lookup)
+    exact = cik_names.exact_matches(meta["name"], index)
     if exact:
         lines = ["Candidates:"]
         for name, cik in exact:
             lines.append(f"- {name}: {cik}")
         return lines
-    near = cik_names.near_matches(meta["name"], lookup)
+    near = cik_names.near_matches(meta["name"], index)
     if not near:
         return ["Candidates: none", "Near names: none"]
     lines = ["Candidates: none", "Near names:"]

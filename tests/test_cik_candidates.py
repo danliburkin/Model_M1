@@ -129,6 +129,7 @@ def test_two_membership_ranges_and_an_exact_candidate(tmp_path) -> None:
     assert "Membership: 2018-06-01 to 2018-06-01; 2024-01-02 to 2024-01-03" in text
     assert "Tiingo: Partner One, Inc., 2010-01-04 to 2026-04-30" in text
     assert "- PARTNER ONE INC: 1111111" in text
+    assert "SEC lookup: 11 rows; skipped: 0 with an empty name, 0 malformed" in text
     assert get.calls[0]["url"] == config.CIK_LOOKUP_URL
     assert get.calls[0]["headers"] == {"User-Agent": AGENT}
     assert get.calls[1]["url"] == cik_candidates.meta_url("PART")
