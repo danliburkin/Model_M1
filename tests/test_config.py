@@ -131,6 +131,7 @@ def test_paths_urls_and_pacing() -> None:
     assert config.VIEWS_SQL == config.ROOT / "v2" / "sql" / "views.sql"
     assert config.COVERAGE_SQL == config.ROOT / "v2" / "sql" / "coverage.sql"
     assert config.COVERAGE_COUNTS_SQL == config.ROOT / "v2" / "sql" / "coverage_counts.sql"
+    assert config.GAP_COUNTS_SQL == config.ROOT / "v2" / "sql" / "gap_counts.sql"
     assert config.LEDGER_PATH == config.ROOT / "research" / "ledger.jsonl"
     assert config.FITS_PATH == config.ROOT / "research" / "fits.jsonl"
     assert config.CHECKS_DIR == config.ROOT / "docs" / "v2" / "checks"

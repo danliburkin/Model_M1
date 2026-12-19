@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.1 is done. The owner is filling `data/cik_manual.csv` (S3.0b). No STOP.
+- Stage: 3. S3.2 is done. The owner is filling `data/cik_manual.csv` (S3.0b). No STOP.
 
 ## Last task
-- 2026-12-19: S3.1. `python -m v2.pull_sec filings|documents|facts` writes `sec_filing`, `sec_document`, `sec_fact` and `sec_periodic`. Files: `v2/pull_sec.py`, `v2/sec_filings.py`, `v2/sec_documents.py`, `v2/sec_facts.py`, `v2/sec_store.py`, `v2/sql/raw_schema.sql`, `v2/config.py`, `tests/test_pull_sec.py`, `tests/test_sec_filings.py`, `tests/test_sec_documents.py`, `tests/test_sec_facts.py`, `tests/test_sec_store.py`, `tests/test_db.py`, `tests/test_config.py`, fixtures `sec_submissions_recent.json`, `sec_submissions_001.json`, `sec_submission.txt`, `sec_submission_unreadable.txt`, `sec_companyfacts.json`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 296 passed.
+- 2026-12-19: S3.2. `python -m v2.checks gaps` writes `docs/v2/checks/gaps.md`. `python -m v2.checks sec` writes `docs/v2/checks/sec.md`. Files: `v2/gap_report.py`, `v2/sec_report.py`, `v2/sql/gap_counts.sql`, `v2/checks.py`, `v2/config.py`, `tests/gap_db.py`, `tests/test_gap_report.py`, `tests/test_sec_report.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 309 passed.
 
 ## Next
-- S3.2 [AGENT]. `checks gaps` and `checks sec` → `docs/v2/checks/`.
+- S3.2b [AGENT]. `checks reused` → `docs/v2/checks/reused.md`. Then STOP for S3.0b.
 
 ## Test status
-- 2026-12-19: `python -m pytest -q` — 296 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-19: `python -m pytest -q` — 309 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -113,6 +113,8 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - Company tickers are `panel_day` union `surface_feature`, so QQQ and SPY can be drawn. The series is one row per session of that name; a missing feature stays null and the line breaks. Day-0 lines are `event` rows with `keep` true. Until `events` runs, the event table is empty and no line is drawn. Each feature is its own chart, because the three scales differ.
 - `checks coverage` reads research read-only, after `surface`. Members are counted on `member_day` rows in the option window. QQQ and SPY are counted on every session in that window. A day with no coverage row, or a false flag, is not usable and not eligible. The file has one row per ticker and calendar month, then ticker totals over the window. A coverage row for a name that is neither a member nor QQQ or SPY is left out. An empty option window raises. An `EXPLAIN (owner` line is kept. The builder does not write the real `coverage.md`; the owner runs the check at S4.3.
 - `pull_sec` reads distinct CIKs from `cik_map`. An empty map, or an empty `SEC_USER_AGENT`, raises before a request. The same submissions JSON fills `sec_filing` (8-K and 8-K/A) and `sec_periodic` (exact forms 10-K, 10-Q, 20-F, 40-F). Amendments with `/A` are not stored. A filing whose `filing_date` is on or after the holdout is not stored; a fact whose `filed` date is on or after it is not stored. Item 2.02 is a comma-separated token. Documents are fetched only for those filings. `parse_status` is NULL when a release date is read, and `unreadable` when there is no EX-99 or no `Month D, YYYY` in the first 3,000 characters of the tag-stripped exhibit. The exhibit text is not stored. companyfacts keeps the §5.20 tags and every unit published for them. A fact missing start, end, filed or accession is skipped. Resume is an ok `job_log` row `filings cik=<n>`, `facts cik=<n>`, or `documents accession=<a>`. A refetch deletes that CIK's filings and periodic rows, or that CIK's facts, then inserts.
+- `checks gaps` and `checks sec` read raw read-only. Members are counted on membership days. QQQ and SPY are counted on every session of the same window, because the pulls include them. Alpaca uses `STOCK_PULL_START` through `LAST_INCLUDED_DATE` and needs both `raw` and `all`. Tiingo uses membership days from `PRICE_HISTORY_START` for symbols that were members on any session from `S2_MEMBER_START`. An Alpaca or Tiingo name is listed when any expected session has no bar. An option name is listed only when it has no `option_bar` on any membership day in the option window: a session with no option trade has no bar. Empty `member_day` raises. An `EXPLAIN (owner` line is kept. The builder does not write the real `gaps.md` or `sec.md`.
+- Acceptance compares Item 2.02 clocks as published: JSON `YYYY-MM-DDTHH:MM:SS` digits against the first 14 header digits. The JSON `Z` is ignored, because BUILD Appendix A uses the same wall clock in both fields. A missing document is listed separately. CIK gaps reuse `ciks.unmapped_tickers`.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -128,6 +130,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - BUILD F3.5 stores one `job_log` row per (U, E) and a rerun skips ok pairs. PLAN S3.0a keys that row by the command start and end as well, so a February pilot row does not skip the full download.
 - BUILD §2 lists `checks.py` as `prices | membership | pilot-pick | pilot | gaps | sec | coverage | events`. PLAN S3.0 adds `cik-candidates`.
 - BUILD §1.1 does not list `sec_periodic`. PLAN S3.1 adds that raw table. Export does not copy it.
+- PLAN S3.2 names members. `checks gaps` also lists QQQ and SPY, which the stock and option pulls include.
 
 ## Open problems and questions for the owner
 - (none yet)
@@ -163,3 +166,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-19 S3.0: `checks cik-candidates` writes membership ranges, Tiingo meta and SEC lookup matches. 252 passed.
 - 2026-12-19 S4.1: Panel map heatmap and Company charts with day-0 lines. 269 passed.
 - 2026-12-19 S4.2: `checks coverage` writes usable and eligible counts per ticker and month. 273 passed.
+- 2026-12-19 S3.1: `pull_sec` writes filings, documents, facts and `sec_periodic`. 296 passed.
