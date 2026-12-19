@@ -10,17 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3.
-- S3.0a is done. `pull_options` resumes by underlying, expiry, start and end. A February ok row does not skip a wider window.
+- Stage: 3. S3.0 is done. STOP is set for S3.0b.
 
 ## Last task
-- 2026-12-19: S3.0a. Option resume keys `job_log` by underlying, expiry, start and end. An old row without a window never matches. A refetch deletes that pair's bars in the window, then inserts. Files: `v2/pull_options.py`, `v2/option_batch.py`, `v2/option_expiry.py`, `tests/test_pull_options.py`, `tests/test_option_expiry.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 242 passed.
+- 2026-12-19: S3.0. `checks cik-candidates` writes membership ranges, Tiingo meta and SEC lookup matches for each unmapped symbol. Files: `v2/cik_candidates.py`, `v2/cik_names.py`, `v2/sql/member_ranges.sql`, `v2/checks.py`, `v2/config.py`, tests and fixtures, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 252 passed.
 
 ## Next
-- S3.0 [AGENT]. `checks cik-candidates` writes `docs/v2/checks/cik_candidates.md` for each unmapped member symbol. Then STOP for S3.0b.
+- S3.0b [DAN]. Run `python -m v2.checks cik-candidates`; pick one CIK and date range per symbol; fill `data/cik_manual.csv`; rerun `python -m v2.ciks` until it prints no symbol; commit `cik_candidates.md` and `data/cik_manual.csv`.
 
 ## Test status
-- 2026-12-19: `python -m pytest -q` — 242 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-19: `python -m pytest -q` — 252 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -106,6 +105,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - Synthetic chains use spot 100, r = 0 and q = 0, so the forward equals the spot, and every contract has volume 1. Strikes run from 88 to 112 in steps of 2. Expiries are exactly 30 and 60 calendar days, so each feature is read from one fit. The 60-day smile keeps b and c and adds SYNTHETIC_TERM to the level. Price noise multiplies the model price by a uniform factor from 1−ε up to but not including 1+ε. Each smile and each noise level restarts numpy Generator seed 0. Error is recovered minus true. The report gives the sample standard deviation and percentiles 5, 25, 50, 75 and 95 over 400 draws. A NULL feature is counted as failed and left out of that distribution.
 - `pilot-pick` reads raw `member_day` and raw Alpaca bars, because RUNBOOK runs it before export. `checks pilot` reads research. January dollar volume is raw VWAP × volume on sessions from 2025-01-01 through 2025-01-31. No bar counts as 0. Ties break by ticker. The index is floor(n/2). Usable share is `coverage` over the pilot sessions; a day with no coverage row is not usable. A NULL feature status is shown as kept. Bar drops follow `bar_skip` (days, market, trades, vwap, strike, otm). `no_solution` is read from `option_iv`. Contract drops are `kept = false` with expiry from the pilot start plus 7 days through the pilot end plus 120 days. An `EXPLAIN (owner` line is kept.
 - `SURFACE_Z_STEP` is 0.1 and `SMILE_CURVE_POINTS` is 41. BUILD §9.1 names the z window and not the step. The smile x-axis is k = ln(K/F). The line is a + b·k + c·k² from k_min to k_max. A NULL status is shown as kept. The table is ATM30, SKEW30, TERM, ATM60 and status. The slider starts on the latest feature session. A rejected smile is still a chart. The 3D chart uses only kept smiles. Queries stay cached for the Streamlit session; restart the app after a new surface run. The page does not show returns, realized variance, labels or CARs.
+- CIK names: uppercase; strip a trailing `/XX/` tag of two letters; drop characters that are not letters, digits or spaces; collapse spaces; drop one final INC, CORP, CORPORATION, CO, LTD, PLC, NV or LP. A membership range is consecutive `session` dates. Tiingo meta uses the member symbol and the price-pull Token header; `ticker_alias` is not used. A failed request or a body with no name is no Tiingo row. CIKs are integers. Near-name ties break by SEC name, then CIK. The lookup is fetched once. No unmapped symbol writes the file and makes no request.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -119,6 +119,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - F6 says store `3 Mo` per date and does not mention the holdout. Dates on or after 2026-05-01 are stored in raw `treasury_curve`. Protocol §0 keeps them out of tables used for fitting, scoring or inspection; BUILD §1.2 drops them at export.
 - BUILD §9.1 asks for a 3D surface. One kept smile has no second expiry, so that day is a 3D line with gaps outside the fit. Two or more kept smiles are a surface.
 - BUILD F3.5 stores one `job_log` row per (U, E) and a rerun skips ok pairs. PLAN S3.0a keys that row by the command start and end as well, so a February pilot row does not skip the full download.
+- BUILD §2 lists `checks.py` as `prices | membership | pilot-pick | pilot | gaps | sec | coverage | events`. PLAN S3.0 adds `cik-candidates`.
 
 ## Open problems and questions for the owner
 - (none yet)
@@ -150,3 +151,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S2.6: synthetic recovery within 0.001, and the noise report. 211 passed.
 - 2026-12-18 S2.7: pilot-pick ranks the median member; checks pilot writes pilot.md. 228 passed.
 - 2026-12-19 S2.8: Surface page with ticker, session slider, 3D IV, smile charts and the feature table. 239 passed. S2.9: owner proceeded; coverage decision moved to S4.3.
+- 2026-12-19 S3.0a: Option resume keys `job_log` by underlying, expiry, start and end. 242 passed.

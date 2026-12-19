@@ -1,4 +1,4 @@
-"""Write source checks: membership, prices, the pilot pick and the pilot."""
+"""Write source checks: membership, prices, the pilot, and CIK candidates."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from nasdaq_100_ticker_history.changes import changes_before, changes_since
 
-from v2 import config, db, pilot_rank, pilot_report, price_checks
+from v2 import cik_candidates, config, db, pilot_rank, pilot_report, price_checks
 
 
 @dataclass(frozen=True)
@@ -124,7 +124,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Write a source check.")
     parser.add_argument(
         "check",
-        choices=["membership", "prices", "pilot-pick", "pilot"],
+        choices=["membership", "prices", "pilot-pick", "pilot", "cik-candidates"],
     )
     args = parser.parse_args()
     if args.check == "membership":
@@ -133,6 +133,8 @@ def main() -> None:
         price_checks.run_cli()
     elif args.check == "pilot-pick":
         _print_median()
+    elif args.check == "cik-candidates":
+        cik_candidates.run_cli()
     else:
         _write_pilot()
 

@@ -14,6 +14,7 @@ RESEARCH_SCHEMA = SQL_DIR / "research_schema.sql"
 EXPORT_SQL = SQL_DIR / "export.sql"
 VIEWS_SQL = SQL_DIR / "views.sql"
 COVERAGE_SQL = SQL_DIR / "coverage.sql"
+MEMBER_RANGES_SQL = SQL_DIR / "member_ranges.sql"
 LEDGER_PATH = ROOT / "research" / "ledger.jsonl"
 FITS_PATH = ROOT / "research" / "fits.jsonl"
 CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
@@ -269,6 +270,12 @@ ALPACA_DATA = "https://data.alpaca.markets"
 TIINGO = "https://api.tiingo.com"
 SEC_DATA = "https://data.sec.gov"
 SEC_WWW = "https://www.sec.gov"
+# PLAN S3.0. Former names are separate NAME:CIK: lines in this file.
+CIK_LOOKUP_URL = SEC_WWW + "/Archives/edgar/cik-lookup-data.txt"
+# Last word dropped after a name is normalised. PLAN S3.0 lists these.
+CIK_NAME_SUFFIXES = ("INC", "CORP", "CORPORATION", "CO", "LTD", "PLC", "NV", "LP")
+# When no normalised name matches, list this many names that share the first word.
+CIK_NEAR_LIMIT = 5
 TREASURY_URL = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}"
 # F6 states no wait. A 429 still waits HTTP_WAIT_429_S inside http.py.
 TREASURY_PACE_S = 0
