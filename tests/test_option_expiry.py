@@ -71,6 +71,12 @@ def test_bar_window_stops_the_day_before_expiry_and_on_the_command_dates() -> No
     ) == (date(2025, 2, 3), date(2025, 2, 20))
 
 
+def test_pair_args_include_the_command_window() -> None:
+    assert option_expiry.pair_args(
+        "AAPL", date(2025, 4, 17), date(2025, 2, 3), date(2025, 2, 28)
+    ) == "underlying=AAPL expiry=2025-04-17 start=2025-02-03 end=2025-02-28"
+
+
 def test_a_holdout_date_and_an_inverted_window_are_rejected() -> None:
     try:
         option_expiry.check_window(date(2024, 1, 2), date(2026, 5, 1))

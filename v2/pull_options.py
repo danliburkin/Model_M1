@@ -1,8 +1,9 @@
 """Pull Alpaca option contracts and daily bars.
 
-One job_log row per underlying and expiry. Status ok is not requested
-again. Kept contracts are standard: the symbol shape, root, size 100
-and a strike on a $0.50 grid. Their bars are fetched in batches of 100.
+One job_log row per underlying, expiry, start and end. Status ok skips
+only that same window. An old row without a window never matches.
+Kept contracts are standard: the symbol shape, root, size 100 and a
+strike on a $0.50 grid. Their bars are fetched in batches of 100.
 The member symbol is the underlying. This job does not read ticker_alias.
 """
 
@@ -48,7 +49,7 @@ def run(
     clock=_utc_now,
     sleep=time.sleep,
 ) -> int:
-    """Pull each missing (underlying, expiry) pair. Returns bars written."""
+    """Pull each missing (underlying, expiry, window). Returns bars written."""
     db.run_sql_file(con, config.RAW_SCHEMA)
     option_expiry.check_window(start, end)
     _check_keys(key, secret)
@@ -58,7 +59,7 @@ def run(
     total = 0
     for symbol in symbols:
         for expiry in dates:
-            if _done(con, symbol, expiry):
+            if _done(con, symbol, expiry, start, end):
                 continue
             total += option_batch.pull_pair(
                 con, get, headers, symbol, expiry, start, end, clock, sleep
@@ -94,14 +95,14 @@ def _headers(key: str, secret: str) -> dict:
     }
 
 
-def _done(con, underlying: str, expiry: date) -> bool:
+def _done(con, underlying: str, expiry: date, start: date, end: date) -> bool:
     found = con.execute(
         """
         SELECT 1 FROM job_log
         WHERE job = ? AND status = 'ok' AND args = ?
         LIMIT 1
         """,
-        [option_expiry.JOB, option_expiry.pair_args(underlying, expiry)],
+        [option_expiry.JOB, option_expiry.pair_args(underlying, expiry, start, end)],
     ).fetchone()
     return found is not None
 

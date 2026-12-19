@@ -56,9 +56,12 @@ def bar_window(expiry: date, start: date, end: date) -> tuple[date, date]:
     return bar_start, bar_end
 
 
-def pair_args(underlying: str, expiry: date) -> str:
-    """Identity of one finished pair. A matching ok row is not pulled again."""
-    return f"underlying={underlying} expiry={expiry.isoformat()}"
+def pair_args(underlying: str, expiry: date, start: date, end: date) -> str:
+    """Identity of one finished pair and window. A matching ok row is not pulled again."""
+    return (
+        f"underlying={underlying} expiry={expiry.isoformat()} "
+        f"start={start.isoformat()} end={end.isoformat()}"
+    )
 
 
 def _open_days(low: date, high: date) -> set[date]:

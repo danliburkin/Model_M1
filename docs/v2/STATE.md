@@ -10,17 +10,17 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 2.
-- S2.8 is done. `streamlit run app/gui.py` opens the Surface page. Stopped for S2.9 [DAN]. `.ralph/STOP` is waiting for the owner.
+- Stage: 3.
+- S3.0a is done. `pull_options` resumes by underlying, expiry, start and end. A February ok row does not skip a wider window.
 
 ## Last task
-- 2026-12-19: S2.8. Surface page: ticker, session slider, 3D IV of kept smiles, one smile chart per expiry, and the feature table. A NULL status is shown as kept. Files: `app/gui.py`, `app/surface_figures.py`, `app/surface_query.py`, `v2/config.py`, `tests/test_gui.py`, `tests/test_surface_figures.py`, `tests/test_surface_query.py`, `tests/surface_db.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 239 passed.
+- 2026-12-19: S3.0a. Option resume keys `job_log` by underlying, expiry, start and end. An old row without a window never matches. A refetch deletes that pair's bars in the window, then inserts. Files: `v2/pull_options.py`, `v2/option_batch.py`, `v2/option_expiry.py`, `tests/test_pull_options.py`, `tests/test_option_expiry.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 242 passed.
 
 ## Next
-- S2.9 [DAN]. Run the pilot (RUNBOOK §6.2). Look at the Surface page. Decide: proceed, or one amendment of protocol §3 before any outcome. Write the decision in STATE.md. Remove `.ralph/STOP`.
+- S3.0 [AGENT]. `checks cik-candidates` writes `docs/v2/checks/cik_candidates.md` for each unmapped member symbol. Then STOP for S3.0b.
 
 ## Test status
-- 2026-12-19: `python -m pytest -q` — 239 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
+- 2026-12-19: `python -m pytest -q` — 242 passed, 21 warnings. The warnings are the known scikit-learn `LogisticRegression(C=...)` deprecation and joblib falling back to serial mode in the sandbox.
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -75,10 +75,11 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 (owner): the package keys members by ticker, so one ticker can name different securities on different dates: LMCA (old Liberty Media until 2013-01-11; the spun-off Liberty Media later), FOXA and FOX (Twenty-First Century Fox until 2019-03-18; Fox Corporation from 2019-03-19), GOOG (Class A until 2014-04-02; Class C from 2014-04-03). LMCA and FOX join the reused-ticker list for S3.2. S3.0 to S3.2 must map member tickers to securities by date.
 - 2026-12-18 (owner): VSNT (2026-01-05) is consistent with Versant's 8-K and the Nasdaq-100 spin-off rule; no Nasdaq notice found. Accepted: four sessions as a member.
 - 2026-12-19 (owner, S2.9, after the pilot): proceed with the P§3 numbers unchanged. Pilot (`docs/v2/checks/pilot.md`): AAPL, MSFT, NVDA, QQQ and SPY usable on 18 of 19 sessions; the median member TEAM on 0 of 19 (too few points under `MIN_TRADES` = 10, and no_bracket on 18 sessions). The one pilot-based change to P§3 (P§3.6, P§9) is decided at S4.3 from the full coverage table, before any S1 or S3 outcome, only to restore coverage, citing these pilot figures. The Surface page is checked at S4.3 with all names.
-- 2026-12-19 (owner): `pull_options` resume ignores the date window (see the S2.1 resume line above), so a full download would skip every underlying and expiry the pilot fetched and keep only February 2025 for them. S3.0a fixes it before S3.3.
+- 2026-12-19 (owner): `pull_options` resume ignores the date window (see the S2.1 resume line above), so a full download would skip every underlying and expiry the pilot fetched and keep only February 2025 for them. S3.0a fixed it.
 - Option drop reasons, first failure only, in F3.3 order: `symbol`, `root_symbol`, `size`, `strike`. A strike is on the $0.50 grid when its cent price is within `STRIKE_CENT_TOLERANCE` (1e-4) of a multiple of 50. `call` and `put` are stored as `C` and `P`. `style` is not a filter. The stored underlying is the requested symbol. `expiration_date` must equal that expiry or the pair raises. Symbol and root are uppercased.
 - Expiries come from the XNYS calendar (`sessions_covering`), including dates after 2026-04-30, and are not written into `session`. The list is clipped to `EXPIRY_FIRST`..`EXPIRY_LAST` and to [start + 7 days, end + 120 days]. Those 7 and 120 are `OPTION_LIST_LAG_DAYS`, `OPTION_LIST_LEAD_DAYS` and `OPTION_BAR_LOOKBACK_DAYS`, not `MIN_DAYS` or `MAX_DAYS`. Bars are clipped to the command window, `OPTION_START`..`OPTION_END`, and [E − 120 days, E − 1 day].
-- Resume skips an ok `job_log` row `underlying=<U> expiry=<E>`. The date window is not part of the key. `rows_written` is the number of option bars. This job does not read `ticker_alias` and does not send `feed` or `adjustment`. Contract and bar pages both send `page_token` set to the previous `next_page_token`. Status is `inactive`. Pace is `ALPACA_PACE_S` (0).
+- Superseded 2026-12-19 by S3.0a. Resume skips an ok `job_log` row `underlying=<U> expiry=<E>`. The date window is not part of the key. `rows_written` is the number of option bars. This job does not read `ticker_alias` and does not send `feed` or `adjustment`. Contract and bar pages both send `page_token` set to the previous `next_page_token`. Status is `inactive`. Pace is `ALPACA_PACE_S` (0).
+- Resume skips an ok `job_log` row `underlying=<U> expiry=<E> start=<start> end=<end>`. An old row without a window never matches. A refetch deletes that pair's bars in `[start, end]`, then inserts. A contract absent from the new list with no remaining bar is removed. `rows_written` is the bars written. This job does not read `ticker_alias` and does not send `feed` or `adjustment`. Pages send `page_token` from the previous `next_page_token`. Status is `inactive`. Pace is `ALPACA_PACE_S` (0).
 - `sessions_covering` reads the calendar's own sessions, so a closed start such as 2023-12-25 does not raise. `session_dates` is unchanged and still requires its endpoints to lie inside that calendar.
 - F6 states no Treasury wait, so `TREASURY_PACE_S` is 0. A 429 still waits 60 s. There is no API key and no User-Agent, and `main()` does not load dotenv.
 - The CSV is read by the header names `Date` and `3 Mo`. Extra tenors are ignored. Quotes and a leading BOM are accepted. A date must be `MM/DD/YYYY` and must fall in the requested year. The last copy of a date wins. `bill_3m` stays the published percent; r = 2·ln(1 + y/200) is §5.6 and is not applied here. A blank, `N/A`, or any non-finite `3 Mo` raises `RuntimeError` (`format differs`). That is the F6 stop when the live file is not the Appendix A shape.
@@ -117,6 +118,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - Protocol §2.4.3 requires CELG history up to its last session in 2019 and does not mention a later row. PLAN S1.7 PASSes when 2019-11-20 is present and lists later rows as stray.
 - F6 says store `3 Mo` per date and does not mention the holdout. Dates on or after 2026-05-01 are stored in raw `treasury_curve`. Protocol §0 keeps them out of tables used for fitting, scoring or inspection; BUILD §1.2 drops them at export.
 - BUILD §9.1 asks for a 3D surface. One kept smile has no second expiry, so that day is a 3D line with gaps outside the fit. Two or more kept smiles are a surface.
+- BUILD F3.5 stores one `job_log` row per (U, E) and a rerun skips ok pairs. PLAN S3.0a keys that row by the command start and end as well, so a February pilot row does not skip the full download.
 
 ## Open problems and questions for the owner
 - (none yet)
@@ -127,7 +129,6 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - Stage 0 (setup), 2026-12-18. What exists: `pyproject.toml` (distribution `model-m1` 2.0.0; packages `v2`, `app`, `research`); `v2/config.py`; `v2/db.py` with `v2/sql/raw_schema.sql`; `v2/http.py` (`get_json`, `get_text`, `http_log`); `v2/ledger.py` (`record`, `append`, snapshot of base tables); `v2/calendar_job.py` (XNYS rows in `session` plus one `job_log` row). The README section "v2: how to run" points at RUNBOOK. How to run: `source .venv/bin/activate`, then `python -m pytest -q`. The owner runs `python -m v2.calendar_job` (no date arguments; the window is 2010-01-04 through 2026-04-30), which writes `data/raw.duckdb`. Known limits: no membership, CIK map, downloads, research schema, surface, studies or GUI yet. Sessions stop at 2026-04-30, so the holdout is not stored; 2025-04-18 is absent; the first `prev_date` and the last `next_date` are NULL. Applying `raw_schema.sql` again does not alter a table that already exists. HTTP tries at most 4 times, waits 60 s on 429, and adds no extra wait after a 5xx. Tests: 43 passed. The scikit-learn `LogisticRegression(C=...)` warning and joblib's serial fallback in the sandbox are expected.
 
 ## History
-- 2026-12-17 Bootstrap.
 - 2026-12-17 Bootstrap files written by Claude (BUILD, PLAN, STATE, AGENTS, prompt, ralph.sh, RUNBOOK, protocol draft).
 - 2026-12-18 S0.3: `pyproject.toml` for the v2 stack, README run section, `v2` and `app` package inits. 10 tests passed.
 - 2026-12-18 S0.4: `v2/config.py`, `v2/db.py` and `v2/sql/raw_schema.sql`. 20 tests passed.
@@ -148,3 +149,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-18 S2.5: surface writes option_iv, smile_fit, surface_feature and coverage. 203 passed.
 - 2026-12-18 S2.6: synthetic recovery within 0.001, and the noise report. 211 passed.
 - 2026-12-18 S2.7: pilot-pick ranks the median member; checks pilot writes pilot.md. 228 passed.
+- 2026-12-19 S2.8: Surface page with ticker, session slider, 3D IV, smile charts and the feature table. 239 passed. S2.9: owner proceeded; coverage decision moved to S4.3.

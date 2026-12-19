@@ -187,11 +187,11 @@ def test_pages_filter_new_york_dates_and_leave_aliases_alone() -> None:
         "SELECT args, rows_written, status FROM job_log ORDER BY args"
     ).fetchall()
     assert logged == [
-        ("underlying=AAPL expiry=2025-04-17", 2, "ok"),
-        ("underlying=AAPL expiry=2025-05-16", 0, "ok"),
-        ("underlying=AAPL expiry=2025-06-20", 0, "ok"),
-        ("underlying=AAPL expiry=2025-07-18", 0, "ok"),
-        ("underlying=AAPL expiry=2025-08-15", 0, "ok"),
+        ("underlying=AAPL expiry=2025-04-17 start=2025-04-01 end=2025-04-30", 2, "ok"),
+        ("underlying=AAPL expiry=2025-05-16 start=2025-04-01 end=2025-04-30", 0, "ok"),
+        ("underlying=AAPL expiry=2025-06-20 start=2025-04-01 end=2025-04-30", 0, "ok"),
+        ("underlying=AAPL expiry=2025-07-18 start=2025-04-01 end=2025-04-30", 0, "ok"),
+        ("underlying=AAPL expiry=2025-08-15 start=2025-04-01 end=2025-04-30", 0, "ok"),
     ]
     assert con.execute("SELECT query_symbol FROM ticker_alias").fetchone()[0] == "OLD"
     for (url,) in con.execute("SELECT url_without_key FROM http_log").fetchall():
@@ -316,6 +316,86 @@ def test_empty_keys_holdout_and_a_missing_membership_do_not_request() -> None:
     with pytest.raises(RuntimeError, match="membership"):
         pull_options.run(con, fake, KEY, SECRET, START, END, None)
     assert fake.calls == []
+
+
+FEB_START = date(2025, 2, 3)
+FEB_END = date(2025, 2, 28)
+WIDE_END = date(2025, 4, 30)
+APRIL_CALL = {
+    "symbol": "AAPL250417C00170000",
+    "expiration_date": "2025-04-17",
+    "root_symbol": "AAPL",
+    "type": "call",
+    "strike_price": "170",
+    "size": "100",
+}
+
+
+class WindowGet:
+    """Contracts for the April expiry, and bars on 10 February and 10 March."""
+
+    def __init__(self) -> None:
+        self.calls = []
+
+    def __call__(self, url, params=None, headers=None, timeout=None):
+        self.calls.append({"url": url, "params": params})
+        if url == CONTRACT_URL:
+            rows = [APRIL_CALL] if params["expiration_date"] == "2025-04-17" else []
+            return Response({"option_contracts": rows, "next_page_token": None})
+        bars = [
+            {"t": "2025-02-10T05:00:00Z", "o": 2, "h": 2, "l": 2, "c": 2, "v": 10, "n": 4, "vw": 2},
+            {"t": "2025-03-10T04:00:00Z", "o": 3, "h": 3, "l": 3, "c": 3, "v": 11, "n": 5, "vw": 3},
+        ]
+        return Response({"bars": {"AAPL250417C00170000": bars}, "next_page_token": None})
+
+
+def _bar_dates(con) -> list:
+    return [
+        row[0]
+        for row in con.execute("SELECT date FROM option_bar ORDER BY date").fetchall()
+    ]
+
+
+def test_a_wider_window_refetches_and_does_not_duplicate_bars() -> None:
+    con = _con()
+    first = WindowGet()
+    assert _run(con, first, ["AAPL"], FEB_START, FEB_END) == 1
+    assert _bar_dates(con) == [date(2025, 2, 10)]
+    wider = WindowGet()
+    assert _run(con, wider, ["AAPL"], FEB_START, WIDE_END) == 2
+    assert wider.calls
+    assert _bar_dates(con) == [date(2025, 2, 10), date(2025, 3, 10)]
+    assert con.execute("SELECT COUNT(*) FROM option_bar").fetchone()[0] == 2
+    again = Boom()
+    assert _run(con, again, ["AAPL"], FEB_START, WIDE_END) == 0
+    assert again.calls == []
+    con.execute(
+        "DELETE FROM job_log WHERE args LIKE '%start=2025-02-03 end=2025-02-28'"
+    )
+    narrowed = WindowGet()
+    assert _run(con, narrowed, ["AAPL"], FEB_START, FEB_END) == 1
+    assert _bar_dates(con) == [date(2025, 2, 10), date(2025, 3, 10)]
+
+
+def test_an_old_ok_row_without_a_window_does_not_skip() -> None:
+    con = _con()
+    con.execute(
+        """
+        INSERT INTO job_log (job, args, status)
+        VALUES ('pull_options', 'underlying=AAPL expiry=2025-04-17', 'ok')
+        """
+    )
+    fake = WindowGet()
+    assert _run(con, fake, ["AAPL"], FEB_START, FEB_END) == 1
+    assert fake.calls
+    assert _bar_dates(con) == [date(2025, 2, 10)]
+    args = [
+        row[0]
+        for row in con.execute(
+            "SELECT args FROM job_log WHERE args LIKE '%start=%' ORDER BY args"
+        ).fetchall()
+    ]
+    assert "underlying=AAPL expiry=2025-04-17 start=2025-02-03 end=2025-02-28" in args
 
 
 def test_command_line_defaults_and_the_s1_choice() -> None:

@@ -24,18 +24,19 @@ def pull_pair(
         contracts, bars = _fetch(
             con, get, headers, underlying, expiry, start, end, clock, sleep
         )
-        count = replace_pair(con, underlying, expiry, contracts, bars)
-        _log(con, underlying, expiry, started, clock(), count, "ok", None)
+        count = replace_pair(con, underlying, expiry, start, end, contracts, bars)
+        _log(con, underlying, expiry, start, end, started, clock(), count, "ok", None)
         return count
     except Exception as error:
-        _log(con, underlying, expiry, started, clock(), 0, "error", str(error))
+        _log(con, underlying, expiry, start, end, started, clock(), 0, "error", str(error))
         raise
 
 
-def replace_pair(con, underlying: str, expiry: date, contracts: list, bars: list) -> int:
-    """Delete this pair, then insert its contracts and bars."""
-    _delete_pair(con, underlying, expiry, contracts)
+def replace_pair(con, underlying, expiry, start, end, contracts: list, bars: list) -> int:
+    """Delete this pair's bars in the window, then insert contracts and bars."""
+    _delete_window(con, underlying, expiry, start, end, contracts)
     _insert_contracts(con, contracts)
+    _drop_unused(con, underlying, expiry, contracts)
     _insert_bars(con, bars)
     return len(bars)
 
@@ -112,25 +113,38 @@ def _get(con, get, headers, url: str, params: dict, clock, sleep):
     )
 
 
-def _delete_pair(con, underlying: str, expiry: date, contracts: list) -> None:
-    # Separate statements. DuckDB 1.1.3 commits each one, so a deleted
-    # primary key can be inserted again on the next line.
+def _delete_window(con, underlying, expiry, start, end, contracts: list) -> None:
+    # DuckDB 1.1.3 commits each statement, so the next INSERT can reuse a key.
     con.execute(
         """
         DELETE FROM option_bar
-        WHERE contract IN (
+        WHERE date BETWEEN ? AND ?
+          AND contract IN (
             SELECT contract FROM option_contract
             WHERE underlying = ? AND expiry = ?
-        )
+          )
         """,
-        [underlying, expiry],
+        [start, end, underlying, expiry],
     )
-    symbols = [(row[0],) for row in contracts]
-    if symbols:
-        con.executemany("DELETE FROM option_bar WHERE contract = ?", symbols)
+    rows = [(row[0], start, end) for row in contracts]
+    if rows:
+        con.executemany(
+            "DELETE FROM option_bar WHERE contract = ? AND date BETWEEN ? AND ?",
+            rows,
+        )
+
+
+def _drop_unused(con, underlying: str, expiry: date, contracts: list) -> None:
+    keep = [row[0] for row in contracts] or [""]
+    marks = ", ".join(["?"] * len(keep))
     con.execute(
-        "DELETE FROM option_contract WHERE underlying = ? AND expiry = ?",
-        [underlying, expiry],
+        f"""
+        DELETE FROM option_contract
+        WHERE underlying = ? AND expiry = ?
+          AND contract NOT IN ({marks})
+          AND contract NOT IN (SELECT DISTINCT contract FROM option_bar)
+        """,
+        [underlying, expiry, *keep],
     )
 
 
@@ -154,16 +168,15 @@ def _insert_bars(con, bars: list) -> None:
         return
     con.executemany(
         """
-        INSERT OR REPLACE INTO option_bar (
-            contract, date, open, high, low, close, volume, vwap, trades
-        )
+        INSERT OR REPLACE INTO option_bar
+        (contract, date, open, high, low, close, volume, vwap, trades)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         bars,
     )
 
 
-def _log(con, underlying, expiry, started, finished, rows_written: int, status: str, note) -> None:
+def _log(con, underlying, expiry, start, end, started, finished, rows_written, status, note) -> None:
     con.execute(
         """
         INSERT INTO job_log (
@@ -173,7 +186,7 @@ def _log(con, underlying, expiry, started, finished, rows_written: int, status: 
         """,
         [
             option_expiry.JOB,
-            option_expiry.pair_args(underlying, expiry),
+            option_expiry.pair_args(underlying, expiry, start, end),
             started,
             finished,
             rows_written,
