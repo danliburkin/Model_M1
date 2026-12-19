@@ -62,13 +62,13 @@ The raw ratio should be within 15% of 10. The adjusted ratio should be within 15
 
 ## Delisted name
 
-Status: FAIL
+Status: PASS
 
 EXPLAIN (owner, 2026-12-18, decided after seeing this result): Tiingo has CELG's full history through its last trading date, 2019-11-20 (Nasdaq alert ECA2019-65; suspension effective 2019-11-21). It adds one stray row on 2019-11-22 (close 108.24, the same as 2019-11-20; volume 114,302). History is present, so the protocol §1.3 survivor fallback does not apply.
 
 CELG from 2019-01-02 through 2019-12-31.
 First date: 2019-01-02. Last date: 2019-11-22. Rows: 226.
-Protocol §1.3: the S2 universe becomes the members on 2026-04-30, and every S2 result says it was estimated on that survivor sample.
+Stray row after 2019-11-20: 2019-11-22.
 
 | URL | Status | Rows |
 | --- | --- | --- |
