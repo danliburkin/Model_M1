@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Ra (2 A, 5 B) and S3.Rb (1 A, 3 B) are done. Next is S3.Rc, then STOP for S3.3.
+- Stage: 3. S3.Ra (2 A, 5 B), S3.Rb (1 A, 3 B) and S3.Rc (0 A, 3 B) are done. STOP for S3.3.
 
 ## Last task
-- 2026-12-19: S3.Rb. Catch-up review of `pull_stocks`, `pull_rates`, `pull_options`, `pull_tiingo`, `export` and `http`. Wrote `docs/v2/reviews/S3.Rb.md` (1 A, 3 B). No code change. Files: `docs/v2/reviews/S3.Rb.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 318 passed.
+- 2026-12-19: S3.Rc. Catch-up review of `bs`, `surface`, `surface_points`, `surface_fit`, `surface_read`, `views.sql` and `coverage.sql`. Wrote `docs/v2/reviews/S3.Rc.md` (0 A, 3 B). No code change. Files: `docs/v2/reviews/S3.Rc.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 318 passed.
 
 ## Next
-- S3.Rc [AGENT]: catch-up review of `bs`, `surface`, `surface_points`, `surface_fit`, `surface_read`, `views.sql` and `coverage.sql` (`docs/v2/REVIEW.md`). Then STOP for S3.3.
+- S3.3 [DAN]: run the full downloads in RUNBOOK §6.3; fill aliases and CIK rows from the check files; `export`; commit the check files. Read `docs/v2/reviews/S3.Ra.md`, `S3.Rb.md` and `S3.Rc.md` first.
 
 ## Test status
 - 2026-12-19: `python -m pytest -q` — 318 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -175,3 +175,5 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-19 S3.2: `checks gaps` and `checks sec` write `gaps.md` and `sec.md`. 309 passed.
 - 2026-12-19 S3.2b: `checks reused` writes `reused.md`. 318 passed.
 - 2026-12-19 S3.Ra: review of S4.1, S4.2, S3.1, S3.2 and S3.2b. 2 A, 5 B. 318 passed.
+- 2026-12-19 S3.Rb: catch-up review of the download modules S3.3 runs. 1 A, 3 B. 318 passed.
+- 2026-12-19 S3.Rc: catch-up review of the surface modules S4.3 runs. 0 A, 3 B. 318 passed.
