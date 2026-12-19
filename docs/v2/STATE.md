@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.0b is done (owner). Next are the review tasks S3.Ra, S3.Rb and S3.Rc, then STOP for S3.3.
+- Stage: 3. S3.Ra is done (2 A, 5 B in `docs/v2/reviews/S3.Ra.md`). Next are S3.Rb and S3.Rc, then STOP for S3.3.
 
 ## Last task
-- 2026-12-19: S3.2b. `python -m v2.checks reused` writes `docs/v2/checks/reused.md`. Files: `v2/reused_report.py`, `v2/sql/reused_years.sql`, `v2/checks.py`, `v2/config.py`, `tests/test_reused_report.py`, `tests/test_config.py`, `docs/v2/RUNBOOK.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 318 passed.
+- 2026-12-19: S3.Ra. Review of S4.1, S4.2, S3.1, S3.2 and S3.2b. Wrote `docs/v2/reviews/S3.Ra.md` (2 A, 5 B). No code change. Files: `docs/v2/reviews/S3.Ra.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 318 passed.
 
 ## Next
-- S3.Ra [AGENT]: review of tasks S4.1, S4.2, S3.1, S3.2 and S3.2b (`docs/v2/REVIEW.md`).
+- S3.Rb [AGENT]: catch-up review of `pull_stocks`, `pull_rates`, `pull_options`, `pull_tiingo`, `export` and `http` (`docs/v2/REVIEW.md`).
 
 ## Test status
 - 2026-12-19: `python -m pytest -q` — 318 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -173,3 +173,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-19 S4.2: `checks coverage` writes usable and eligible counts per ticker and month. 273 passed.
 - 2026-12-19 S3.1: `pull_sec` writes filings, documents, facts and `sec_periodic`. 296 passed.
 - 2026-12-19 S3.2: `checks gaps` and `checks sec` write `gaps.md` and `sec.md`. 309 passed.
+- 2026-12-19 S3.2b: `checks reused` writes `reused.md`. 318 passed.
