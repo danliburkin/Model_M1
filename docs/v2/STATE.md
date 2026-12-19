@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.2b is done. `.ralph/STOP` is waiting for S3.0b.
+- Stage: 3. S3.0b is done (owner). Next are the review tasks S3.Ra, S3.Rb and S3.Rc, then STOP for S3.3.
 
 ## Last task
 - 2026-12-19: S3.2b. `python -m v2.checks reused` writes `docs/v2/checks/reused.md`. Files: `v2/reused_report.py`, `v2/sql/reused_years.sql`, `v2/checks.py`, `v2/config.py`, `tests/test_reused_report.py`, `tests/test_config.py`, `docs/v2/RUNBOOK.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 318 passed.
 
 ## Next
-- S3.0b [DAN]. Fill `data/cik_manual.csv` from `cik_candidates.md` and the known reused tickers; rerun `python -m v2.ciks` until it prints no symbol. Then S3.3.
+- S3.Ra [AGENT]: review of tasks S4.1, S4.2, S3.1, S3.2 and S3.2b (`docs/v2/REVIEW.md`).
 
 ## Test status
 - 2026-12-19: `python -m pytest -q` — 318 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -118,6 +118,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - `checks reused` reads raw read-only. The CIK is the `cik_map` row whose dates cover the membership day. A ticker-year-CIK is listed when that CIK is mapped on at least one membership day of the calendar year and `sec_periodic` has no row for that CIK with `filing_date` in that year. One of 10-K, 10-Q, 20-F or 40-F is enough. A NULL `filing_date` is ignored. Unmapped membership days stay in `checks sec`. Empty `member_day` or empty `cik_map` raises. Known tickers LMCA, FOXA, FOX, GOOG, GOOGL, NWSA, AVGO, SIRI, DELL and SNDK are listed at the top whether or not they fail. An `EXPLAIN (owner` line is kept. The builder does not write the real `reused.md`.
 - 2026-12-19 (owner, S3.0b): `data/cik_manual.csv` has 87 rows for 83 symbols: the 66 symbols in `cik_candidates.md`, three of them with a CIK change during membership (ESRX from 2012-04-02, MYL from 2015-02-27, LMCA from 2013-01-15), plus 17 reused or successor symbols cut at the change date (AVGO, BATRA, BATRK, DELL, FOX, FOXA, GOLD, GOOG, GOOGL, LBTYA, LIFE, LILA, LILAK, MRVL, NWSA, SIRI, SNDK). Tiingo named a later owner for ALTR, ANSS, CA, DTV, FB, GENZ, PCLN, SHLD and SPLS; their rows name the member company. `python -m v2.ciks` prints no symbol. Weak points: SIAL has two CIKs under one name (90185 kept); the Avago to Broadcom Ltd date 2016-02-01 is not verified; S3.2b cannot flag a reused symbol whose new owner files every year.
 - 2026-12-19 (owner): Tiingo keys history by today's symbol, so a reused symbol can return another company's prices with no gap. Example: GOLD was Randgold's Nasdaq symbol while it was a member, and Barrick's NYSE symbol from 2019-01-02 to 2025-05-08. At S3.3, before Tiingo prices are used, check that the history of each of the 17 reused symbols above and the 9 with a later Tiingo owner belongs to the member company.
+- 2026-12-19 (owner): review tasks (`docs/v2/REVIEW.md`) come before each owner step that runs new code on real data: S3.Ra to S3.Rc before S3.3, S5.R before S5.4, S6.Ra and S6.Rb before S6.6, S7.R before S7.3. S3.Rb and S3.Rc are one-off catch-up reviews of the Stage 1 and 2 code that S3.3 and S4.3 run on all names. A review changes no code; the owner turns accepted findings into tasks.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.

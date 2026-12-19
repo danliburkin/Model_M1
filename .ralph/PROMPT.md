@@ -9,6 +9,7 @@ You are the builder of Model_M1 v2. Work only inside this repository folder. Do 
 2. Pick the first unchecked task of the current stage in PLAN.md.
    - If it is [DAN], or every task of the stage is checked: write the reason and the owner's next step into .ralph/STOP, update STATE.md (Now, Next), commit, stop.
    - When a stage is fully checked, the next stage becomes current: update "Current stage" in PLAN.md.
+   - If it is a review task (S<stage>.R...), follow docs/v2/REVIEW.md: it replaces steps 3 to 5 and limits step 7.
 
 3. Before writing code, search the repository for code that already does the job. Do not duplicate; extend.
 

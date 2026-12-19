@@ -5,6 +5,7 @@ Rules:
 - Tick a box only when its task is done and `python -m pytest -q` passes.
 - The builder adds newly found tasks under the current stage.
 - Spec references point to `docs/v2/BUILD.md` (B§) and `docs/protocol_v2.md` (P§).
+- Review tasks (`S<stage>.R...`) follow `docs/v2/REVIEW.md` and change no code. A review comes before each owner step that runs new code on real data.
 
 Current stage: **3**
 
@@ -47,6 +48,9 @@ Current stage: **3**
 - [x] S3.2 [AGENT] `checks gaps` (members with missing stock or option bars during membership) and `checks sec` (acceptance header vs JSON, CIK gaps) → `docs/v2/checks/`.
 - [x] S3.2b [AGENT] `checks reused` → `docs/v2/checks/reused.md`: each member symbol and calendar year in which the symbol has membership days but its mapped CIK filed no 10-K, 10-Q, 20-F or 40-F (from `sec_periodic`). These are reused or wrongly mapped tickers. List these known cases at the top of the file, whether or not they fail: LMCA, FOXA, FOX, GOOG, GOOGL, NWSA, AVGO, SIRI, DELL, SNDK (STATE.md, 2026-12-18). Tests on fixtures: a year with no periodic filing is listed; a 20-F filer with one filing a year is not. Then STOP for S3.0b.
 - [x] S3.0b [DAN] Pick one CIK and date range per symbol from `docs/v2/checks/cik_candidates.md` (committed 543ba3d) and for the known reused tickers in STATE.md; fill `data/cik_manual.csv`; rerun `python -m v2.ciks` until it prints no symbol. Done in the lab while the builder works on the tasks above: the lab edits only `data/cik_manual.csv` and commits it only after the builder's commits are pulled. The builder never edits `data/cik_manual.csv`. Done 2026-12-19: 87 rows for 83 symbols; `ciks` prints no symbol (STATE.md).
+- [ ] S3.Ra [AGENT] Review (`docs/v2/REVIEW.md`) of tasks S4.1, S4.2, S3.1, S3.2 and S3.2b (RUNBOOK §6.3, §6.4) → `docs/v2/reviews/S3.Ra.md`.
+- [ ] S3.Rb [AGENT] Catch-up review (`docs/v2/REVIEW.md`) of the download code that S3.3 runs on all names for the first time: modules `pull_stocks`, `pull_rates`, `pull_options`, `pull_tiingo`, `export` and `http`, with the `v2` modules they import (RUNBOOK §6.3) → `docs/v2/reviews/S3.Rb.md`.
+- [ ] S3.Rc [AGENT] Catch-up review (`docs/v2/REVIEW.md`) of the surface code that S4.3 runs on all names (P§3, B§4 F9): modules `bs`, `surface`, `surface_points`, `surface_fit` and `surface_read`, and `v2/sql/views.sql` and `v2/sql/coverage.sql` (RUNBOOK §6.4) → `docs/v2/reviews/S3.Rc.md`. Then STOP for S3.3.
 - [ ] S3.3 [DAN] Run the full downloads in RUNBOOK §6.3 order; fill `data/ticker_alias.csv` for the gaps and `data/cik_manual.csv` for the years in `reused.md`; rerun `ciks` and the affected pulls; `export`; commit the check files.
 
 ## Stage 4: surface for all names, panel pages
@@ -56,18 +60,22 @@ S4.1 and S4.2 moved to Stage 3 on 2026-12-19.
 ## Stage 5: earnings inputs (no outcomes)
 - [ ] S5.1 [AGENT] `v2/events.py` (B§4 F10.1–F10.5). Tests: 15:59:59 → same session; 16:00:00 → next session; Friday 17:00 → Monday; holiday; the drop rule; first filing kept per quarter.
 - [ ] S5.2 [AGENT] `v2/surprises.py` (P§6.4–P§6.7). Tests: SUE by hand on a short series; 12-quarter minimum; σ = 0 drop; Q4 from annual, flagged; split adjustment; tag priority.
-- [ ] S5.3 [AGENT] `checks events` → `docs/v2/checks/events.md`: events and drops by reason and year. Then STOP for S5.4.
+- [ ] S5.3 [AGENT] `checks events` → `docs/v2/checks/events.md`: events and drops by reason and year.
+- [ ] S5.R [AGENT] Review (`docs/v2/REVIEW.md`) of tasks S5.1, S5.2 and S5.3 (RUNBOOK §6.5) → `docs/v2/reviews/S5.R.md`. Then STOP for S5.4.
 - [ ] S5.4 [DAN] Run `events`, `surprises`, `checks events`; commit.
 
 ## Stage 6: studies (code tested on simulated panels; the owner runs each once)
 - [ ] S6.1 [AGENT] `v2/study_hv.py` (B§6.1). Tests: an informative simulated IV gives a positive differential; no training row has s > r − h (asserted in the code); refit indices; Newey–West t on a known series.
 - [ ] S6.2 [AGENT] `v2/study_hs1.py` (B§6.2). Tests: folds and anchors equal `research.splits`; the bootstrap resamples whole dates; pilot rows removed; the gate's three outcomes.
+- [ ] S6.Ra [AGENT] Review (`docs/v2/REVIEW.md`) of tasks S6.1 and S6.2 (RUNBOOK §6.6) → `docs/v2/reviews/S6.Ra.md`.
 - [ ] S6.3 [AGENT] `v2/study_e1e3.py` (B§6.3). Tests: the market-model window and exclusions; quarter dummies; the two-way clustered SE against a small hand-checked case; sup-F finds a planted break; the p-value simulation is seeded.
 - [ ] S6.4 [AGENT] `v2/study_e2.py` (B§6.4). Tests: permutation keeps quarter counts; a planted effect gives a small p; Placebo A rules.
-- [ ] S6.5 [AGENT] `v2/holm.py`. Tests: known p-values give known decisions; only lines with the current protocol commit are read. Then STOP for S6.6.
+- [ ] S6.5 [AGENT] `v2/holm.py`. Tests: known p-values give known decisions; only lines with the current protocol commit are read.
+- [ ] S6.Rb [AGENT] Review (`docs/v2/REVIEW.md`) of tasks S6.3, S6.4 and S6.5 (RUNBOOK §6.6) → `docs/v2/reviews/S6.Rb.md`. Then STOP for S6.6.
 - [ ] S6.6 [DAN] Tag `v2-runs`; run each study once, then `holm` (RUNBOOK §6.6); commit `research/ledger.jsonl` and `research/fits.jsonl`.
 
 ## Stage 7: results
 - [ ] S7.1 [AGENT] GUI Results page (B§9.4), with tests.
-- [ ] S7.2 [AGENT] `v2/results.py` → `docs/v2/RESULTS.md`: numbers from the ledger, plus the P§11 claims table. Then STOP for S7.3.
+- [ ] S7.2 [AGENT] `v2/results.py` → `docs/v2/RESULTS.md`: numbers from the ledger, plus the P§11 claims table.
+- [ ] S7.R [AGENT] Review (`docs/v2/REVIEW.md`) of tasks S7.1 and S7.2 (RUNBOOK §6.7) → `docs/v2/reviews/S7.R.md`. Then STOP for S7.3.
 - [ ] S7.3 [DAN] Run `results`; review; commit; push.
