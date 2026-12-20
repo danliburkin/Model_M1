@@ -26,6 +26,15 @@ def test_counts_are_per_ticker_and_month(tmp_path) -> None:
     assert "| BBB | 1 | 0 | 0 |" in text
     assert "| QQQ | 4 | 1 | 1 |" in text
     assert "| SPY | 4 | 0 | 0 |" in text
+    assert (
+        "| Ticker | days | market | no_dividend_data | trades | vwap | strike | "
+        "otm | dividend_in_window |"
+    ) in text
+    assert "| AAA | 1 | 1 | 2 | 3 | 0 | 0 | 1 | 3 |" in text
+    assert "| BBB | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |" in text
+    assert "| QQQ | 0 | 0 | 0 | 0 | 4 | 0 | 0 | 0 |" in text
+    assert "| SPY | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |" in text
+    assert "ZZZ" not in text
     assert "2023-12" not in text
     assert "2026-05" not in text
     assert "ZZZ" not in text

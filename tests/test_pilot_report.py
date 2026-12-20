@@ -23,8 +23,8 @@ def test_report_names_the_median_and_the_counts(tmp_path) -> None:
     assert "Expiries with a dividend in the window: CCC 2025-03-21." in text
     assert "| CCC | kept | 2 |" in text
     assert "| CCC | no_bracket | 1 |" in text
-    assert "| CCC | 2025-02-06 | 1 | 0 | 0 | 0 | 0 | 0 |" in text
-    assert "| CCC | 2025-03-21 | 0 | 1 | 1 | 1 | 1 | 1 |" in text
+    assert "| CCC | 2025-02-06 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |" in text
+    assert "| CCC | 2025-03-21 | 0 | 1 | 0 | 1 | 1 | 1 | 1 |" in text
     assert "| CCC | 2025-02-10 | root_symbol | 1 |" in text
     assert "2025-02-09" not in text
     assert "2025-06-29" not in text

@@ -10,7 +10,7 @@ import argparse
 from datetime import date
 from pathlib import Path
 
-from v2 import config, db, surface_fit, surface_points, surface_read
+from v2 import config, db, surface_drops, surface_fit, surface_points, surface_read
 
 # The four functions BUILD §2.2 names. Tests and the synthetic check call these.
 fit_smile = surface_fit.fit_smile
@@ -40,6 +40,7 @@ def run(con, start: date, end: date) -> dict[str, int]:
         "option_iv": build_iv(con, start, end),
         "smile_fit": build_fits(con, start, end),
         "surface_feature": build_features(con, start, end),
+        "surface_month": surface_drops.build(con, start, end),
     }
     build_coverage(con)
     return counts
@@ -83,6 +84,7 @@ def _clear(con, start: date, end: date) -> None:
     con.execute("DELETE FROM option_iv WHERE date BETWEEN ? AND ?", bounds)
     con.execute("DELETE FROM smile_fit WHERE date BETWEEN ? AND ?", bounds)
     con.execute("DELETE FROM surface_feature WHERE date BETWEEN ? AND ?", bounds)
+    surface_drops.clear(con, start, end)
 
 
 def _insert(con, sql: str, rows: list) -> None:

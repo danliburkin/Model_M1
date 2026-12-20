@@ -207,14 +207,18 @@ STATUS_NO_BRACKET = "no_bracket"
 FILTER_TRADES = "trades"
 FILTER_VWAP = "vwap"
 FILTER_STRIKE = "strike"
-# bar_skip adds the day window, a missing market, and a contract that is not OTM.
+# bar_skip adds the day window, a missing market, missing dividend data,
+# and a contract that is not OTM. F9 order: days, then the market inputs,
+# then trades, VWAP and strike, then OTM.
 FILTER_DAYS = "days"
 FILTER_MARKET = "market"
+FILTER_NO_DIVIDEND_DATA = "no_dividend_data"
 FILTER_OTM = "otm"
-# First failure wins. The pilot report uses this order.
+# First failure wins. The pilot report and the surface month table use this order.
 BAR_SKIP_REASONS = (
     FILTER_DAYS,
     FILTER_MARKET,
+    FILTER_NO_DIVIDEND_DATA,
     FILTER_TRADES,
     FILTER_VWAP,
     FILTER_STRIKE,

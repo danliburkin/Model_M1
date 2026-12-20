@@ -196,7 +196,9 @@ def test_dividend_yield_on_a_tiny_database(research) -> None:
     assert rows[("AAA", date(2024, 6, 10))] == pytest.approx(0.02)
     # 2024-06-07: 1/2 + 8/2, VWAP 50. The split on 2024-06-10 is not yet included.
     assert rows[("AAA", date(2024, 6, 7))] == pytest.approx(0.09)
+    # BBB has Tiingo rows and no dividend, so q is 0. DDD has no Tiingo row.
     assert rows[("BBB", date(2024, 6, 10))] == 0.0
+    assert rows[("DDD", date(2024, 6, 10))] is None
     assert ("CCC", date(2024, 6, 10)) not in rows
     assert ("AAA", date(2024, 6, 8)) not in rows
 
@@ -368,6 +370,7 @@ def _prices(con) -> None:
             ("BBB", date(2024, 6, 10), "raw", 9.0, 1.0, 10.0),
             ("BBB", date(2024, 6, 10), "all", 9.0, 1.0, 1.0),
             ("CCC", date(2024, 6, 10), "raw", 1.0, 1.0, None),
+            ("DDD", date(2024, 6, 10), "raw", 8.0, 1.0, 20.0),
         ],
     )
     con.executemany(
@@ -382,6 +385,8 @@ def _prices(con) -> None:
             ("AAA", date(2024, 6, 7), 0.0, 1.0),
             ("AAA", date(2024, 6, 10), 1.0, 4.0),
             ("AAA", HOLD, 99.0, 1.0),
+            ("BBB", date(2024, 6, 6), 0.0, 1.0),
+            ("BBB", date(2024, 6, 10), 0.0, 1.0),
         ],
     )
 

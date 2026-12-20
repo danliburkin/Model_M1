@@ -195,6 +195,22 @@ CREATE TABLE IF NOT EXISTS coverage (
     PRIMARY KEY (underlying, date)
 );
 
+-- Built by surface. One row per underlying and calendar month of the run.
+-- Filter columns count contract-days at the first failing check, in F9 order.
+CREATE TABLE IF NOT EXISTS surface_month (
+    underlying VARCHAR,
+    month VARCHAR,
+    days BIGINT,
+    market BIGINT,
+    no_dividend_data BIGINT,
+    trades BIGINT,
+    vwap BIGINT,
+    strike BIGINT,
+    otm BIGINT,
+    dividend_in_window BIGINT,
+    PRIMARY KEY (underlying, month)
+);
+
 -- Built by events. acceptance_ny is New York local time, with no timezone stored.
 CREATE TABLE IF NOT EXISTS event (
     accession VARCHAR PRIMARY KEY,

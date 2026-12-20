@@ -19,6 +19,7 @@ def research():
     _calendar(con)
     _members(con)
     _coverage(con)
+    _drops(con)
     return con
 
 
@@ -66,4 +67,19 @@ def _coverage(con) -> None:
         VALUES (?, ?, ?, ?, ?)
         """,
         rows,
+    )
+
+
+def _drops(con) -> None:
+    con.execute(
+        """
+        INSERT INTO surface_month (
+            underlying, month, days, market, no_dividend_data, trades, vwap,
+            strike, otm, dividend_in_window
+        ) VALUES
+            ('AAA', '2025-01', 1, 0, 2, 0, 0, 0, 0, 1),
+            ('AAA', '2025-02', 0, 1, 0, 3, 0, 0, 1, 2),
+            ('QQQ', '2025-02', 0, 0, 0, 0, 4, 0, 0, 0),
+            ('ZZZ', '2025-02', 9, 9, 9, 9, 9, 9, 9, 9)
+        """
     )

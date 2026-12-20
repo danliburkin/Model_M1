@@ -44,6 +44,8 @@ LEFT JOIN adj_bar AS prev
 -- Window (t - 365 calendar days, t]. A later split puts an old dividend
 -- on today's shares: divide by the product of split factors after the ex-date.
 -- A factor of 1 is not a split. The split on the ex-date itself is not used.
+-- No Tiingo row in that window: q is NULL, not 0. Tiingo rows with no
+-- dividend still give q = 0.
 CREATE VIEW dividend_yield AS
 WITH spots AS (
     SELECT bars.ticker, bars.date, bars.vwap
@@ -89,21 +91,35 @@ divs AS (
     JOIN split_log ON split_log.ticker = daily.ticker AND split_log.date = daily.date
     WHERE daily.div_cash IS NOT NULL
       AND daily.div_cash <> 0
+),
+history AS (
+    SELECT DISTINCT spots.ticker, spots.date
+    FROM spots
+    JOIN tiingo_daily AS daily
+        ON daily.ticker = spots.ticker
+       AND daily.date > spots.date - __YEAR_DAYS__
+       AND daily.date <= spots.date
 )
 SELECT
     spot_cum.ticker,
     spot_cum.date,
-    COALESCE(SUM(
-        divs.div_cash / exp(
-            COALESCE(spot_cum.cum_ln, 0) - COALESCE(divs.cum_ln, 0)
-        )
-    ), 0) / spot_cum.vwap AS q
+    CASE
+        WHEN history.ticker IS NULL THEN NULL
+        ELSE COALESCE(SUM(
+            divs.div_cash / exp(
+                COALESCE(spot_cum.cum_ln, 0) - COALESCE(divs.cum_ln, 0)
+            )
+        ), 0) / spot_cum.vwap
+    END AS q
 FROM spot_cum
+LEFT JOIN history
+    ON history.ticker = spot_cum.ticker
+   AND history.date = spot_cum.date
 LEFT JOIN divs
     ON divs.ticker = spot_cum.ticker
    AND divs.ex_date > spot_cum.date - __YEAR_DAYS__
    AND divs.ex_date <= spot_cum.date
-GROUP BY spot_cum.ticker, spot_cum.date, spot_cum.vwap, spot_cum.cum_ln;
+GROUP BY spot_cum.ticker, spot_cum.date, spot_cum.vwap, spot_cum.cum_ln, history.ticker;
 
 -- One member session in the option window. Features may be null until surface runs.
 -- is_day0 is the earnings date only. It does not carry a return.

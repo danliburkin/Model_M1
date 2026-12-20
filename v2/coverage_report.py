@@ -42,6 +42,7 @@ def coverage_text(con, notes: dict | None = None) -> str:
     lines = _header()
     _add(lines, "Counts", kept, _count_lines(rows))
     _add(lines, "Ticker totals", kept, _total_lines(rows))
+    _add(lines, "Drops", kept, _drop_lines(con, rows))
     return "\n".join(lines)
 
 
@@ -99,6 +100,8 @@ def _header() -> list[str]:
         ),
         "A session with no coverage row is not usable and not eligible.",
         f"Members are counted on membership days. {refs} are counted on every session.",
+        "Drops count each contract-day once, first failure, F9 order.",
+        "dividend_in_window is the number of expiry fits with that flag.",
         "",
     ]
 
@@ -140,6 +143,41 @@ def _total_lines(rows: list[MonthCount]) -> list[str]:
         return lines
     lines.extend(_table(("Ticker", "Sessions", "Usable", "Eligible"), totals))
     return lines
+
+
+def _drop_lines(con, rows: list[MonthCount]) -> list[str]:
+    lines = [
+        "One row per ticker, summed over the months surface stored.",
+        "",
+    ]
+    tickers = sorted({row.ticker for row in rows})
+    if not tickers:
+        lines.append("No ticker in the option window.")
+        return lines
+    found = _drop_totals(con)
+    headers = ("Ticker", *config.BAR_SKIP_REASONS, "dividend_in_window")
+    body = []
+    for ticker in tickers:
+        counts = found.get(ticker, _zero_drops())
+        body.append((ticker, *[counts[name] for name in headers[1:]]))
+    lines.extend(_table(headers, body))
+    return lines
+
+
+def _drop_totals(con) -> dict[str, dict[str, int]]:
+    names = (*config.BAR_SKIP_REASONS, "dividend_in_window")
+    columns = ", ".join(f"CAST(SUM({name}) AS INTEGER)" for name in names)
+    found = {}
+    query = f"SELECT underlying, {columns} FROM surface_month GROUP BY underlying"
+    for raw in con.execute(query).fetchall():
+        found[raw[0]] = {name: int(value or 0) for name, value in zip(names, raw[1:])}
+    return found
+
+
+def _zero_drops() -> dict[str, int]:
+    counts = {reason: 0 for reason in config.BAR_SKIP_REASONS}
+    counts["dividend_in_window"] = 0
+    return counts
 
 
 def _totals(rows: list[MonthCount]) -> list[tuple]:

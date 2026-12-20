@@ -25,7 +25,7 @@ def test_filters_reject_in_listed_order() -> None:
 
 def test_bar_skip_uses_the_surface_order() -> None:
     assert config.BAR_SKIP_REASONS == (
-        "days", "market", "trades", "vwap", "strike", "otm",
+        "days", "market", "no_dividend_data", "trades", "vwap", "strike", "otm",
     )
     # Days win before a failing trade count. The ends of the window are kept.
     assert surface.bar_skip("C", 110, 6, 100, 0, 0, 1.0, 1) == config.FILTER_DAYS
@@ -38,7 +38,9 @@ def test_bar_skip_uses_the_surface_order() -> None:
     assert surface.bar_skip("C", 110, 30, 0, 0, 0, 1.0, 10) == config.FILTER_MARKET
     assert surface.bar_skip("C", 110, 30, 100, None, 0, 1.0, 10) == config.FILTER_MARKET
     assert surface.bar_skip("C", 110, 30, 100, -200, 0, 1.0, 10) == config.FILTER_MARKET
-    assert surface.bar_skip("C", 110, 30, 100, 0, None, 1.0, 10) == config.FILTER_MARKET
+    assert surface.bar_skip("C", 110, 30, 100, 0, None, 1.0, 10) == (
+        config.FILTER_NO_DIVIDEND_DATA
+    )
     assert surface.bar_skip("C", 110, 30, 100, 0, 0, 1.0, 9) == config.FILTER_TRADES
     assert surface.bar_skip("C", 110, 30, 100, 0, 0, 0.05, 10) == config.FILTER_VWAP
     assert surface.bar_skip("C", 140, 30, 100, 0, 0, 1.0, 10) == config.FILTER_STRIKE
@@ -242,11 +244,75 @@ def test_build_prices_fits_and_covers_a_chain() -> None:
         [day + timedelta(days=1)],
     )
     first = surface.run(con, day, day)
-    assert first == {"option_iv": 11, "smile_fit": 4, "surface_feature": 1}
+    assert first == {
+        "option_iv": 11,
+        "smile_fit": 4,
+        "surface_feature": 1,
+        "surface_month": 1,
+    }
     assert surface.run(con, day, day) == first
     _assert_ivs(con, rate, later, sigma)
     _assert_fits(con, sigma)
     _assert_features(con, day, sigma)
+    _assert_month_drops(con)
+    con.close()
+
+
+def test_no_tiingo_rows_leave_bars_unpriced() -> None:
+    day = date(2024, 6, 10)
+    spot, sigma = 100.0, 0.25
+    rate = config.RATE_FACTOR * math.log(1 + 5.0 / config.RATE_DIVISOR)
+    con = _research_views()
+    _session_and_spot(con, day, spot)
+    con.execute(
+        "INSERT INTO treasury_curve (date, bill_3m) VALUES (?, ?)",
+        [date(2024, 6, 1), 5.0],
+    )
+    _priced_chain(con, day, spot, rate, 0.0, sigma)
+    q = con.execute(
+        "SELECT q FROM dividend_yield WHERE ticker = 'AAA' AND date = ?",
+        [day],
+    ).fetchone()
+    assert q == (None,)
+    counts = surface.run(con, day, day)
+    assert counts["option_iv"] == 0
+    kept = con.execute(
+        "SELECT COUNT(*) FROM option_bar AS bars "
+        "JOIN option_contract AS contracts ON contracts.contract = bars.contract "
+        "WHERE contracts.kept"
+    ).fetchone()[0]
+    drops = con.execute(
+        "SELECT no_dividend_data FROM surface_month WHERE underlying = 'AAA'"
+    ).fetchone()
+    assert drops == (kept,)
+    con.close()
+
+
+def test_tiingo_rows_with_no_dividends_price_with_q_zero() -> None:
+    day = date(2024, 6, 10)
+    spot, sigma = 100.0, 0.25
+    rate = config.RATE_FACTOR * math.log(1 + 5.0 / config.RATE_DIVISOR)
+    con = _research_views()
+    _session_and_spot(con, day, spot)
+    con.execute(
+        "INSERT INTO treasury_curve (date, bill_3m) VALUES (?, ?)",
+        [date(2024, 6, 1), 5.0],
+    )
+    con.execute(
+        "INSERT INTO tiingo_daily (ticker, date, div_cash, split_factor) "
+        "VALUES ('AAA', ?, 0, 1)",
+        [day],
+    )
+    _priced_chain(con, day, spot, rate, 0.0, sigma)
+    q = con.execute(
+        "SELECT q FROM dividend_yield WHERE ticker = 'AAA' AND date = ?",
+        [day],
+    ).fetchone()
+    assert q == (0.0,)
+    counts = surface.run(con, day, day)
+    assert counts["option_iv"] == 11
+    stored = con.execute("SELECT DISTINCT q FROM option_iv").fetchall()
+    assert stored == [(0.0,)]
     con.close()
 
 
@@ -348,6 +414,28 @@ def _research():
     db.run_sql_file(con, config.RESEARCH_SCHEMA)
     con.execute("CREATE TABLE dividend_yield (ticker VARCHAR, date DATE, q DOUBLE)")
     return con
+
+
+def _research_views():
+    con = duckdb.connect(":memory:")
+    db.run_sql_file(con, config.RESEARCH_SCHEMA)
+    script = config.VIEWS_SQL.read_text(encoding="utf-8")
+    script = script.replace("__YEAR_DAYS__", str(config.YEAR_DAYS))
+    script = script.replace("__OPTION_START__", config.OPTION_START.isoformat())
+    script = script.replace("__OPTION_END__", config.OPTION_END.isoformat())
+    con.execute(script)
+    return con
+
+
+def _session_and_spot(con, day: date, spot: float) -> None:
+    con.execute("INSERT INTO session (date) VALUES (?)", [day])
+    con.execute(
+        """
+        INSERT INTO alpaca_stock_bar (ticker, date, adjustment, vwap)
+        VALUES ('AAA', ?, 'raw', ?)
+        """,
+        [day, spot],
+    )
 
 
 def _market(con, day: date, spot: float, q: float) -> None:
@@ -499,3 +587,17 @@ def _assert_features(con, day, sigma) -> None:
         ).fetchall()
     }
     assert covered == {"AAA": (True, 0, False), "ZZZ": (True, 0, False)}
+
+
+def _assert_month_drops(con) -> None:
+    row = con.execute(
+        """
+        SELECT days, market, no_dividend_data, trades, vwap, strike, otm,
+               dividend_in_window
+        FROM surface_month
+        WHERE underlying = 'AAA' AND month = '2024-06'
+        """
+    ).fetchone()
+    # Hand count of _rejected: d6 and d121; low-trades; low-vwap;
+    # high-strike and low-strike; itm-call and itm-put. dropped is not kept.
+    assert row == (2, 0, 0, 1, 1, 2, 2, 3)

@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Fd lists every option member day with no bar, retries a 0-row stock segment, and treats `reused.md` years as candidates. Next are S3.Fe, S3.Ff and review S3.Rd, then STOP for S3.3.
+- Stage: 3. S3.Fe sets q to NULL when Tiingo has no row in the trailing year, counts those bars as `no_dividend_data`, and stores monthly filter drops. Next are S3.Ff and review S3.Rd, then STOP for S3.3.
 
 ## Last task
-- 2026-12-20: S3.Fd. `checks gaps` lists an option name when any expected day has no bar, with missing count and first and last date. `pull_stocks` skips an ok `job_log` row only when `rows_written` is greater than 0, so a `bars: null` segment is requested again. RUNBOOK §6.3 says the years in `reused.md` are candidates; edit `cik_manual.csv` only when the mapped CIK is the wrong company. Files: `v2/sql/gap_counts.sql`, `v2/gap_report.py`, `v2/pull_stocks.py`, `v2/stock_plan.py`, `docs/v2/RUNBOOK.md`, `tests/gap_db.py`, `tests/test_gap_report.py`, `tests/test_pull_stocks.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 343 passed.
+- 2026-12-20: S3.Fe. `dividend_yield.q` is NULL when the ticker has no `tiingo_daily` row in (t − 365 days, t]; Tiingo rows with no dividend still give q = 0. `bar_skip` returns `no_dividend_data` for a NULL q after a usable spot and bill. `surface` writes `surface_month` (filter drops in F9 order and `dividend_in_window` fits). `checks coverage` prints those counts per ticker. Files: `v2/sql/views.sql`, `v2/sql/research_schema.sql`, `v2/config.py`, `v2/surface_points.py`, `v2/surface.py`, `v2/surface_drops.py`, `v2/coverage_report.py`, `tests/test_export.py`, `tests/test_surface.py`, `tests/test_surface_drops.py`, `tests/coverage_db.py`, `tests/test_coverage_report.py`, `tests/test_pilot_report.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 349 passed.
 
 ## Next
-- S3.Fe [AGENT]: q is NULL with no Tiingo rows in the year; surface stores drop counts; `checks coverage` prints them.
+- S3.Ff [AGENT]: `surface` works one calendar month at a time and bulk-inserts from a DataFrame.
 
 ## Test status
-- 2026-12-20: `python -m pytest -q` — 343 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-20: `python -m pytest -q` — 349 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -91,7 +91,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - `option_bar` copies every bar before the holdout. `option_contract` is copied only when `kept` is true and a copied bar exists. `expiry` may be after 2026-04-30, so that table's printed last date can be the expiry.
 - `sec_filing` needs the UTC date in the first 10 characters of `acceptance_json` before the holdout, and `filing_date` and `report_date` null or before it. `sec_document` uses the New York date in the first 8 digits of `acceptance_header`. `sec_fact` needs `filed`, `start_date` and `end_date` all before the holdout. Unparsed acceptance is left out.
 - `stock_day` is one row per ticker and session with a raw or adjusted bar. Raw close, VWAP and volume come from `raw`. Adjusted close comes from `all`. `dollar_volume` is VWAP × volume. `log_return` is ln(adj_close / the previous session's adj_close), and is null when either close is missing or not positive.
-- `dividend_yield.q` sums `div_cash` on ex-dates in (t − 365 calendar days, t], each divided by the product of later `split_factor` values through t, then divides by the raw session VWAP. A factor that is null, not positive, or 1 is not a split. A split on the ex-date is not applied. No dividend gives q = 0. A missing or non-positive VWAP gives no row.
+- Superseded 2026-12-20 by S3.Fe. `dividend_yield.q` sums `div_cash` on ex-dates in (t − 365 calendar days, t], each divided by the product of later `split_factor` values through t, then divides by the raw session VWAP. A factor that is null, not positive, or 1 is not a split. A split on the ex-date is not applied. No dividend gives q = 0. A missing or non-positive VWAP gives no row.
 - `panel_day` is `member_day` from `OPTION_START` through `OPTION_END`, with surface features, coverage, `member` true, and `is_day0` when a kept event has that `day0`. `eps_from_annual` is BOOLEAN.
 - `bs` kind is `C` or `P`. Any other string raises ValueError. BUILD names `kind`; the option table stores those two letters.
 - `forward(spot, t_years, r, q)` is F = S·e^((r−q)T). BUILD names the function and §5.8 gives the formula, not the parameter order.
@@ -127,6 +127,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Fb: a `requests.RequestException` retries like a 5xx, with no extra wait, and after 4 tries raises `RuntimeError` (`request failed`). A 404 is still one try and still raises `RuntimeError` with `HTTP 404`. `pull_sec` treats that 404 as done: `job_log` `ok`, note `404 no data`, 0 rows, and existing rows for that CIK or accession are left as they were. PLAN applies the facts 404 rule to filings and documents as well. `checks sec` lists a member CIK when the latest `pull_sec` row for that request has that note. `pull_tiingo` prints each 404 member ticker once, sorted, and exits 0. The S0.5 test that a connection error was not retried encoded the old rule and now expects the retry.
 - S3.Fc: spaces are collapsed with `" ".join(text.split())` after tags are stripped and entities unescaped. The skip looks at the 20 characters immediately before the date and matches `ended`, `ending` and `as of` as whole words, case-insensitive. May has no abbreviation. `Sept` and `Sep` both mean September. `exhibit_head` is NULL when there is no EX-99, and is stored even when the status is `unreadable`. Export copies `exhibit_head` so research columns match raw.
 - S3.Fd: option gaps use the same missing-day rule as stocks: a name is listed when any expected session has no `option_bar` for that underlying. A session with no option trade still has no bar, so a quiet name can appear with a missing count. `checks gaps` and `checks sec` still read raw read-only; members are counted on membership days; QQQ and SPY are counted on every session of the same window. Empty `member_day` still raises. Resume of `pull_stocks` is still one `job_log` row per ticker, query, adjustment, start and end. Status `error` is tried again. A refetch deletes that segment, then inserts. An ok row is skipped only when `rows_written` is greater than 0. A 0-row segment still logs `ok`. A later successful retry adds a second row, and that row is enough to skip. A window that touches the holdout, or a start after the end, still raises before any request.
+- S3.Fe: `dividend_yield` still needs a positive raw VWAP. q is NULL when `tiingo_daily` has no row for that ticker in (t − 365 days, t], including when older Tiingo rows exist. A Tiingo row in the window with `div_cash` 0 or NULL still gives q = 0. `bar_skip` order is days, market (spot or bill), `no_dividend_data`, trades, vwap, strike, otm. A missing spot still wins over a NULL q. `surface_month.month` is `YYYY-MM`. Counts use bars whose date is in the run window. A rerun deletes months that overlap the window, then inserts. `checks coverage` sums those months per ticker and prints 0 when a ticker has no `surface_month` row. Names that are neither members nor QQQ or SPY stay out of that table.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -145,6 +146,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - PLAN S3.2 names members. `checks gaps` also lists QQQ and SPY, which the stock and option pulls include.
 - BUILD §2 lists `checks.py` as `prices | membership | pilot-pick | pilot | gaps | sec | coverage | events`. PLAN S3.2b adds `reused`.
 - BUILD F7.3 names a 404 only for companyfacts. PLAN S3.Fb applies the same `ok` / `404 no data` log to `pull_sec` filings, documents and facts.
+- BUILD §1.2 does not list `surface_month`. PLAN S3.Fe stores monthly filter drops and `dividend_in_window` counts there.
 
 ## Open problems and questions for the owner
 - (none yet)
@@ -189,3 +191,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-20 S3.Fa: SEC pull scoped to member CIKs; documents limited to the F7.2 window. 326 passed.
 - 2026-12-20 S3.Fb: `http` retries network errors; `pull_sec` continues after a 404; `pull_tiingo` continues and a rerun asks again. 333 passed.
 - 2026-12-20 S3.Fc: abbreviated months, skip a date after ended/ending/as of, store `exhibit_head`. 341 passed.
+- 2026-12-20 S3.Fd: `checks gaps` lists option names with any missing member day; `pull_stocks` retries a 0-row segment. 343 passed.
