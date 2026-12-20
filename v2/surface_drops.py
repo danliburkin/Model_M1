@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from v2 import config, surface_points
+from v2 import config, db, surface_points
 
 _BARS = """
 SELECT
@@ -50,20 +50,17 @@ WHERE date BETWEEN ? AND ?
 GROUP BY underlying, strftime(date, '%Y-%m')
 """
 
-INSERT = """
-INSERT OR REPLACE INTO surface_month (
-    underlying, month, days, market, no_dividend_data, trades, vwap, strike,
-    otm, dividend_in_window
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-"""
+COLUMNS = (
+    "underlying", "month", "days", "market", "no_dividend_data", "trades",
+    "vwap", "strike", "otm", "dividend_in_window",
+)
 
 
 def build(con, start: date, end: date) -> int:
     """Replace the window's month rows and return how many were written."""
     clear(con, start, end)
     rows = month_rows(con, start, end)
-    if rows:
-        con.executemany(INSERT, rows)
+    db.replace_rows(con, "surface_month", COLUMNS, rows, texts=("underlying", "month"))
     return len(rows)
 
 

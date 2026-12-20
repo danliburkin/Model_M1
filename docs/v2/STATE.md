@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Fe sets q to NULL when Tiingo has no row in the trailing year, counts those bars as `no_dividend_data`, and stores monthly filter drops. Next are S3.Ff and review S3.Rd, then STOP for S3.3.
+- Stage: 3. S3.Ff writes the surface one calendar month at a time with a DataFrame bulk insert. Next is review S3.Rd, then STOP for S3.3.
 
 ## Last task
-- 2026-12-20: S3.Fe. `dividend_yield.q` is NULL when the ticker has no `tiingo_daily` row in (t − 365 days, t]; Tiingo rows with no dividend still give q = 0. `bar_skip` returns `no_dividend_data` for a NULL q after a usable spot and bill. `surface` writes `surface_month` (filter drops in F9 order and `dividend_in_window` fits). `checks coverage` prints those counts per ticker. Files: `v2/sql/views.sql`, `v2/sql/research_schema.sql`, `v2/config.py`, `v2/surface_points.py`, `v2/surface.py`, `v2/surface_drops.py`, `v2/coverage_report.py`, `tests/test_export.py`, `tests/test_surface.py`, `tests/test_surface_drops.py`, `tests/coverage_db.py`, `tests/test_coverage_report.py`, `tests/test_pilot_report.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 349 passed.
+- 2026-12-20: S3.Ff. `surface.run` clips the window to calendar months, clears and rebuilds each month, then rebuilds coverage once. `option_iv`, `smile_fit`, `surface_feature` and `surface_month` are written with `db.replace_rows` from a pandas DataFrame. A two-month window matches two one-month runs, and a rerun of the same window keeps the same rows. Files: `v2/db.py`, `v2/surface.py`, `v2/surface_drops.py`, `v2/surface_points.py`, `v2/surface_fit.py`, `v2/surface_read.py`, `tests/test_db.py`, `tests/test_surface.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 351 passed.
 
 ## Next
-- S3.Ff [AGENT]: `surface` works one calendar month at a time and bulk-inserts from a DataFrame.
+- S3.Rd [AGENT]: review of S3.Fa through S3.Ff (`docs/v2/REVIEW.md`) → `docs/v2/reviews/S3.Rd.md`. Then STOP for S3.3.
 
 ## Test status
-- 2026-12-20: `python -m pytest -q` — 349 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-20: `python -m pytest -q` — 351 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -128,6 +128,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Fc: spaces are collapsed with `" ".join(text.split())` after tags are stripped and entities unescaped. The skip looks at the 20 characters immediately before the date and matches `ended`, `ending` and `as of` as whole words, case-insensitive. May has no abbreviation. `Sept` and `Sep` both mean September. `exhibit_head` is NULL when there is no EX-99, and is stored even when the status is `unreadable`. Export copies `exhibit_head` so research columns match raw.
 - S3.Fd: option gaps use the same missing-day rule as stocks: a name is listed when any expected session has no `option_bar` for that underlying. A session with no option trade still has no bar, so a quiet name can appear with a missing count. `checks gaps` and `checks sec` still read raw read-only; members are counted on membership days; QQQ and SPY are counted on every session of the same window. Empty `member_day` still raises. Resume of `pull_stocks` is still one `job_log` row per ticker, query, adjustment, start and end. Status `error` is tried again. A refetch deletes that segment, then inserts. An ok row is skipped only when `rows_written` is greater than 0. A 0-row segment still logs `ok`. A later successful retry adds a second row, and that row is enough to skip. A window that touches the holdout, or a start after the end, still raises before any request.
 - S3.Fe: `dividend_yield` still needs a positive raw VWAP. q is NULL when `tiingo_daily` has no row for that ticker in (t − 365 days, t], including when older Tiingo rows exist. A Tiingo row in the window with `div_cash` 0 or NULL still gives q = 0. `bar_skip` order is days, market (spot or bill), `no_dividend_data`, trades, vwap, strike, otm. A missing spot still wins over a NULL q. `surface_month.month` is `YYYY-MM`. Counts use bars whose date is in the run window. A rerun deletes months that overlap the window, then inserts. `checks coverage` sums those months per ticker and prints 0 when a ticker has no `surface_month` row. Names that are neither members nor QQQ or SPY stay out of that table.
+- S3.Ff: each calendar month is clipped to `--start` and `--end`. Coverage is rebuilt once after every month, because eligible looks at the previous 60 sessions and can cross a month boundary. `db.replace_rows` loads a DataFrame: date columns become datetime, text columns go through pandas StringDtype and then object with `None`, because dtype `str` is rejected and StringDtype stores a missing value as the text `<NA>`. Empty row lists write nothing. `surface_month` uses the same insert.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -192,3 +193,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-20 S3.Fb: `http` retries network errors; `pull_sec` continues after a 404; `pull_tiingo` continues and a rerun asks again. 333 passed.
 - 2026-12-20 S3.Fc: abbreviated months, skip a date after ended/ending/as of, store `exhibit_head`. 341 passed.
 - 2026-12-20 S3.Fd: `checks gaps` lists option names with any missing member day; `pull_stocks` retries a 0-row segment. 343 passed.
+- 2026-12-20 S3.Fe: NULL q when Tiingo has no trailing-year row; `surface_month` drop counts; `checks coverage` prints them. 349 passed.

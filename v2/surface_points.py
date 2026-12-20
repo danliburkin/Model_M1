@@ -49,13 +49,6 @@ WHERE contracts.kept
   AND date_diff('day', bars.date, contracts.expiry) BETWEEN ? AND ?
 """
 
-IV_INSERT = """
-INSERT OR REPLACE INTO option_iv (
-    contract, date, underlying, expiry, type, strike, days, t_years,
-    spot_vwap, r, q, forward, k, price, volume, iv, status
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-"""
-
 
 def iv_rows(con, start: date, end: date) -> list[tuple]:
     """option_iv rows for kept bars in the window that pass the filters."""

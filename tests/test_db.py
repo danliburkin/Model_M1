@@ -267,6 +267,39 @@ def test_raw_tables_have_the_specified_columns_and_keys() -> None:
         assert _primary_key(con, name) == spec["pk"], name
 
 
+def test_replace_rows_keeps_null_text_and_one_row_per_key() -> None:
+    con = duckdb.connect(":memory:")
+    con.execute(
+        """
+        CREATE TABLE option_iv (
+            contract VARCHAR, date DATE, iv DOUBLE, status VARCHAR,
+            PRIMARY KEY (contract, date)
+        )
+        """
+    )
+    columns = ("contract", "date", "iv", "status")
+    first = [
+        ("ok", date(2024, 6, 10), 0.25, None),
+        ("nosol", date(2024, 6, 10), None, "no_solution"),
+    ]
+    db.replace_rows(
+        con, "option_iv", columns, first,
+        dates=("date",), texts=("contract", "status"),
+    )
+    db.replace_rows(
+        con, "option_iv", columns,
+        [("ok", date(2024, 6, 10), 0.30, None)],
+        dates=("date",), texts=("contract", "status"),
+    )
+    rows = con.execute(
+        "SELECT contract, iv, status FROM option_iv ORDER BY contract"
+    ).fetchall()
+    assert rows == [("nosol", None, "no_solution"), ("ok", 0.30, None)]
+    db.replace_rows(con, "option_iv", columns, [], dates=("date",), texts=("contract",))
+    assert con.execute("SELECT COUNT(*) FROM option_iv").fetchone() == (2,)
+    con.close()
+
+
 def test_insert_or_replace_keeps_one_row_per_key() -> None:
     con = _schema()
     first = date(2024, 1, 2)

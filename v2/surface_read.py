@@ -18,12 +18,6 @@ WHERE date BETWEEN ? AND ?
 ORDER BY underlying, date, days
 """
 
-FEATURE_INSERT = """
-INSERT OR REPLACE INTO surface_feature (
-    underlying, date, atm30, skew30, term, atm60, status
-) VALUES (?, ?, ?, ?, ?, ?, ?)
-"""
-
 
 def feature_rows(con, start: date, end: date) -> list[tuple]:
     """One surface_feature row per day that has a smile, kept or not."""

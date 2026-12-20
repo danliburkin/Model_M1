@@ -316,6 +316,26 @@ def test_tiingo_rows_with_no_dividends_price_with_q_zero() -> None:
     con.close()
 
 
+def test_two_month_window_matches_two_one_month_runs() -> None:
+    june = date(2024, 6, 10)
+    july = date(2024, 7, 10)
+    together = _two_month_db(june, july)
+    split = _two_month_db(june, july)
+    both = surface.run(together, date(2024, 6, 1), date(2024, 7, 31))
+    first = surface.run(split, date(2024, 6, 1), date(2024, 6, 30))
+    second = surface.run(split, date(2024, 7, 1), date(2024, 7, 31))
+    assert both["option_iv"] == first["option_iv"] + second["option_iv"]
+    assert both["smile_fit"] == first["smile_fit"] + second["smile_fit"]
+    assert both["surface_feature"] == first["surface_feature"] + second["surface_feature"]
+    assert both["surface_month"] == first["surface_month"] + second["surface_month"]
+    assert _surface_rows(together) == _surface_rows(split)
+    rerun = surface.run(together, date(2024, 6, 1), date(2024, 7, 31))
+    assert rerun == both
+    assert _surface_rows(together) == _surface_rows(split)
+    together.close()
+    split.close()
+
+
 def test_window_rejects_the_holdout() -> None:
     con = duckdb.connect(":memory:")
     with pytest.raises(RuntimeError, match="start is after end"):
@@ -409,6 +429,51 @@ def _coverage(con) -> dict:
     return {(ticker, day): (usable, count, eligible) for ticker, day, usable, count, eligible in rows}
 
 
+def _two_month_db(june: date, july: date):
+    spot, sigma, q = 100.0, 0.25, 0.0
+    rate = config.RATE_FACTOR * math.log(1 + 5.0 / config.RATE_DIVISOR)
+    con = _research()
+    con.execute(
+        "INSERT INTO treasury_curve (date, bill_3m) VALUES (?, ?)",
+        [date(2024, 6, 1), 5.0],
+    )
+    for day in (june, july):
+        con.execute("INSERT INTO session (date) VALUES (?)", [day])
+        con.execute(
+            """
+            INSERT INTO alpaca_stock_bar (ticker, date, adjustment, vwap)
+            VALUES ('AAA', ?, 'raw', ?)
+            """,
+            [day, spot],
+        )
+        con.execute(
+            "INSERT INTO dividend_yield (ticker, date, q) VALUES ('AAA', ?, ?)",
+            [day, q],
+        )
+        _priced_chain(con, day, spot, rate, q, sigma, prefix=day.isoformat())
+    return con
+
+
+def _surface_rows(con) -> dict:
+    return {
+        "option_iv": con.execute(
+            "SELECT * FROM option_iv ORDER BY contract, date"
+        ).fetchall(),
+        "smile_fit": con.execute(
+            "SELECT * FROM smile_fit ORDER BY underlying, date, expiry"
+        ).fetchall(),
+        "surface_feature": con.execute(
+            "SELECT * FROM surface_feature ORDER BY underlying, date"
+        ).fetchall(),
+        "surface_month": con.execute(
+            "SELECT * FROM surface_month ORDER BY underlying, month"
+        ).fetchall(),
+        "coverage": con.execute(
+            "SELECT * FROM coverage ORDER BY underlying, date"
+        ).fetchall(),
+    }
+
+
 def _research():
     con = duckdb.connect(":memory:")
     db.run_sql_file(con, config.RESEARCH_SCHEMA)
@@ -464,7 +529,7 @@ def _market(con, day: date, spot: float, q: float) -> None:
     )
 
 
-def _priced_chain(con, day, spot, rate, q, sigma) -> None:
+def _priced_chain(con, day, spot, rate, q, sigma, prefix="") -> None:
     for days in (30, 60):
         expiry = day + timedelta(days=days)
         t_years = days / config.YEAR_DAYS
@@ -473,14 +538,15 @@ def _priced_chain(con, day, spot, rate, q, sigma) -> None:
             kind = "P" if moneyness < 0 else "C"
             strike = forward * math.exp(moneyness)
             price = bs.bs_price(spot, strike, t_years, rate, q, sigma, kind)
-            _bar(con, f"m{days}-{index}", expiry, kind, strike, True, day, price, 20, 12.0)
-    _one(con, day, spot, rate, q, sigma, 7, "d7")
-    _one(con, day, spot, rate, q, sigma, 10, "d10")
+            name = f"{prefix}m{days}-{index}"
+            _bar(con, name, expiry, kind, strike, True, day, price, 20, 12.0)
+    _one(con, day, spot, rate, q, sigma, 7, f"{prefix}d7")
+    _one(con, day, spot, rate, q, sigma, 10, f"{prefix}d10")
     expiry = day + timedelta(days=30)
     t_years = 30 / config.YEAR_DAYS
     forward = bs.forward(spot, t_years, rate, q)
     strike = forward * math.exp(0.07)
-    _bar(con, "nosol", expiry, "C", strike, True, day, 1000.0, 20, 12.0)
+    _bar(con, f"{prefix}nosol", expiry, "C", strike, True, day, 1000.0, 20, 12.0)
 
 
 def _one(con, day, spot, rate, q, sigma, days, name) -> None:

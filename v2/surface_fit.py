@@ -21,13 +21,6 @@ WHERE date BETWEEN ? AND ?
 ORDER BY underlying, date, expiry, k
 """
 
-FIT_INSERT = """
-INSERT OR REPLACE INTO smile_fit (
-    underlying, date, expiry, days, t_years, a, b, c, n_points, n_left, n_right,
-    k_min, k_max, dispersion, dividend_in_window, status
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-"""
-
 
 def fit_rows(con, start: date, end: date, ex_dates: dict) -> list[tuple]:
     """One smile_fit row per expiry that has at least one solved vol."""

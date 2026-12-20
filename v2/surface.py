@@ -1,12 +1,14 @@
 """Build option_iv, smile_fit, surface_feature and coverage.
 
 The job reads the research database. --start and --end default to the
-option window. Coverage is rebuilt from every feature row, not only the window.
+option window. Each calendar month is written on its own. Coverage is
+rebuilt from every feature row, not only the window.
 """
 
 from __future__ import annotations
 
 import argparse
+import calendar
 from datetime import date
 from pathlib import Path
 
@@ -31,17 +33,36 @@ _MARKS = (
     ("__ELIGIBLE_MIN__", "ELIGIBLE_MIN"),
 )
 
+IV_COLUMNS = (
+    "contract", "date", "underlying", "expiry", "type", "strike", "days",
+    "t_years", "spot_vwap", "r", "q", "forward", "k", "price", "volume",
+    "iv", "status",
+)
+FIT_COLUMNS = (
+    "underlying", "date", "expiry", "days", "t_years", "a", "b", "c",
+    "n_points", "n_left", "n_right", "k_min", "k_max", "dispersion",
+    "dividend_in_window", "status",
+)
+FEATURE_COLUMNS = (
+    "underlying", "date", "atm30", "skew30", "term", "atm60", "status",
+)
+
 
 def run(con, start: date, end: date) -> dict[str, int]:
     """Replace the window's surface rows, then rebuild coverage."""
     _check(start, end)
-    _clear(con, start, end)
     counts = {
-        "option_iv": build_iv(con, start, end),
-        "smile_fit": build_fits(con, start, end),
-        "surface_feature": build_features(con, start, end),
-        "surface_month": surface_drops.build(con, start, end),
+        "option_iv": 0,
+        "smile_fit": 0,
+        "surface_feature": 0,
+        "surface_month": 0,
     }
+    for month_start, month_end in _month_windows(start, end):
+        _clear(con, month_start, month_end)
+        counts["option_iv"] += build_iv(con, month_start, month_end)
+        counts["smile_fit"] += build_fits(con, month_start, month_end)
+        counts["surface_feature"] += build_features(con, month_start, month_end)
+        counts["surface_month"] += surface_drops.build(con, month_start, month_end)
     build_coverage(con)
     return counts
 
@@ -49,27 +70,54 @@ def run(con, start: date, end: date) -> dict[str, int]:
 def build_iv(con, start: date, end: date) -> int:
     """Write option_iv for the window."""
     rows = surface_points.iv_rows(con, start, end)
-    _insert(con, surface_points.IV_INSERT, rows)
+    db.replace_rows(
+        con, "option_iv", IV_COLUMNS, rows,
+        dates=("date", "expiry"),
+        texts=("contract", "underlying", "type", "status"),
+    )
     return len(rows)
 
 
 def build_fits(con, start: date, end: date) -> int:
     """Write smile_fit for the window."""
     rows = surface_fit.fit_rows(con, start, end, surface_fit.ex_dates(con))
-    _insert(con, surface_fit.FIT_INSERT, rows)
+    db.replace_rows(
+        con, "smile_fit", FIT_COLUMNS, rows,
+        dates=("date", "expiry"),
+        texts=("underlying", "status"),
+    )
     return len(rows)
 
 
 def build_features(con, start: date, end: date) -> int:
     """Write surface_feature for the window."""
     rows = surface_read.feature_rows(con, start, end)
-    _insert(con, surface_read.FEATURE_INSERT, rows)
+    db.replace_rows(
+        con, "surface_feature", FEATURE_COLUMNS, rows,
+        dates=("date",),
+        texts=("underlying", "status"),
+    )
     return len(rows)
 
 
 def build_coverage(con) -> None:
     """Delete coverage and fill it from surface_feature."""
     con.execute(_script(config.COVERAGE_SQL))
+
+
+def _month_windows(start: date, end: date) -> list[tuple[date, date]]:
+    """Clip each calendar month to the run window."""
+    windows = []
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month):
+        first = date(year, month, 1)
+        last = date(year, month, calendar.monthrange(year, month)[1])
+        windows.append((max(start, first), min(end, last)))
+        if month == 12:
+            year, month = year + 1, 1
+        else:
+            month += 1
+    return windows
 
 
 def _check(start: date, end: date) -> None:
@@ -85,11 +133,6 @@ def _clear(con, start: date, end: date) -> None:
     con.execute("DELETE FROM smile_fit WHERE date BETWEEN ? AND ?", bounds)
     con.execute("DELETE FROM surface_feature WHERE date BETWEEN ? AND ?", bounds)
     surface_drops.clear(con, start, end)
-
-
-def _insert(con, sql: str, rows: list) -> None:
-    if rows:
-        con.executemany(sql, rows)
 
 
 def _script(path: Path) -> str:
