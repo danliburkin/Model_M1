@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Ff writes the surface one calendar month at a time with a DataFrame bulk insert. Next is review S3.Rd, then STOP for S3.3.
+- Stage: 3. Review S3.Rd is written. STOP for S3.3: the owner runs the full downloads.
 
 ## Last task
-- 2026-12-20: S3.Ff. `surface.run` clips the window to calendar months, clears and rebuilds each month, then rebuilds coverage once. `option_iv`, `smile_fit`, `surface_feature` and `surface_month` are written with `db.replace_rows` from a pandas DataFrame. A two-month window matches two one-month runs, and a rerun of the same window keeps the same rows. Files: `v2/db.py`, `v2/surface.py`, `v2/surface_drops.py`, `v2/surface_points.py`, `v2/surface_fit.py`, `v2/surface_read.py`, `tests/test_db.py`, `tests/test_surface.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 351 passed.
+- 2026-12-20: S3.Rd. Review of S3.Fa through S3.Ff. 1 A, 3 B. `checks sec` lists Item 2.02 filings that F7.2 does not fetch. Files: `docs/v2/reviews/S3.Rd.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 351 passed.
 
 ## Next
-- S3.Rd [AGENT]: review of S3.Fa through S3.Ff (`docs/v2/REVIEW.md`) → `docs/v2/reviews/S3.Rd.md`. Then STOP for S3.3.
+- S3.3 [DAN]: read `docs/v2/reviews/S3.Rd.md`, then run the full downloads in RUNBOOK §6.3.
 
 ## Test status
 - 2026-12-20: `python -m pytest -q` — 351 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -194,3 +194,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-20 S3.Fc: abbreviated months, skip a date after ended/ending/as of, store `exhibit_head`. 341 passed.
 - 2026-12-20 S3.Fd: `checks gaps` lists option names with any missing member day; `pull_stocks` retries a 0-row segment. 343 passed.
 - 2026-12-20 S3.Fe: NULL q when Tiingo has no trailing-year row; `surface_month` drop counts; `checks coverage` prints them. 349 passed.
+- 2026-12-20 S3.Ff: surface writes one calendar month at a time with a DataFrame insert. 351 passed.
