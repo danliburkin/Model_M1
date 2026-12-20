@@ -228,9 +228,9 @@ python -m v2.pull_stocks --universe s1 --start 2023-01-01 --end 2026-04-30
 python -m v2.pull_rates --years 2023 2024 2025 2026
 python -m v2.pull_options --universe s1    # roughly 19,000 requests, about 2 hours at the set pace
 python -m v2.pull_tiingo --universe s2     # about 240 symbols, one request each; paced, several hours
-python -m v2.pull_sec filings
-python -m v2.pull_sec documents            # about 5,000 filings at 0.15 s each, plus download time
-python -m v2.pull_sec facts
+python -m v2.pull_sec filings              # member CIKs only; the job prints how many it will request
+python -m v2.pull_sec documents            # Item 2.02 member filings 2011-12-01 to 2026-04-30; about 5,000 at 0.15 s each; the job prints the count
+python -m v2.pull_sec facts                # member CIKs only; the job prints how many it will request
 python -m v2.checks gaps                   # members with missing bars
 python -m v2.checks sec                    # acceptance times and CIK gaps
 python -m v2.checks reused                 # member years with no 10-K, 10-Q, 20-F or 40-F

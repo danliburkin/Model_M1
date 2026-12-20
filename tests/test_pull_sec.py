@@ -80,6 +80,10 @@ def _con():
         """,
         [CIK],
     )
+    con.executemany(
+        "INSERT INTO member_day (date, ticker) VALUES (?, ?)",
+        [("2015-01-27", "AAPL"), ("2024-02-01", "AAPL")],
+    )
     return con
 
 
@@ -213,3 +217,86 @@ def test_empty_cik_map_raises() -> None:
     db.run_sql_file(con, config.RAW_SCHEMA)
     with pytest.raises(RuntimeError, match="cik_map"):
         pull_sec.run(con, Boom(), AGENT, "filings")
+
+
+def test_empty_member_day_raises() -> None:
+    con = db.connect(":memory:")
+    db.run_sql_file(con, config.RAW_SCHEMA)
+    con.execute(
+        """
+        INSERT INTO cik_map (ticker, valid_from, valid_to, cik, company, origin)
+        VALUES ('AAPL', '2011-01-03', NULL, ?, 'Apple Inc.', 'sec_tickers')
+        """,
+        [CIK],
+    )
+    with pytest.raises(RuntimeError, match="member"):
+        pull_sec.run(con, Boom(), AGENT, "filings")
+
+
+def test_non_member_cik_is_not_requested(capsys) -> None:
+    con = _con()
+    con.execute(
+        """
+        INSERT INTO cik_map (ticker, valid_from, valid_to, cik, company, origin)
+        VALUES ('ZZZZ', '2011-01-03', NULL, 999999, 'Not a member', 'sec_tickers')
+        """
+    )
+    fake = FakeGet(_pages())
+    _run(con, fake, "filings")
+    urls = [call["url"] for call in fake.calls]
+    assert all("0000999999" not in url for url in urls)
+    assert urls[0] == "https://data.sec.gov/submissions/CIK0000320193.json"
+    assert "filings ciks=1" in capsys.readouterr().out
+    fake_facts = FakeGet(_pages())
+    _run(con, fake_facts, "facts")
+    fact_urls = [call["url"] for call in fake_facts.calls]
+    assert fact_urls == [
+        "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json"
+    ]
+    assert "facts ciks=1" in capsys.readouterr().out
+
+
+def test_document_outside_the_window_is_not_requested(capsys) -> None:
+    con = _con()
+    _run(con, FakeGet(_pages()), "filings")
+    con.executemany(
+        """
+        INSERT INTO sec_filing (
+            accession, cik, form, items, filing_date, report_date,
+            acceptance_json, primary_document
+        )
+        VALUES (?, ?, '8-K', '2.02', ?, ?, ?, 'x.htm')
+        """,
+        [
+            (
+                "0000320193-11-000001",
+                CIK,
+                date(2011, 11, 30),
+                date(2011, 11, 30),
+                "2011-11-30T16:00:00.000Z",
+            ),
+            (
+                "0000999999-24-000001",
+                999999,
+                date(2024, 2, 1),
+                date(2024, 2, 1),
+                "2024-02-01T16:00:00.000Z",
+            ),
+            (
+                "0000320193-20-000001",
+                CIK,
+                date(2020, 6, 1),
+                date(2020, 6, 1),
+                "2020-06-01T16:00:00.000Z",
+            ),
+        ],
+    )
+    fake = FakeGet(_pages())
+    written = _run(con, fake, "documents")
+    urls = [call["url"] for call in fake.calls]
+    assert written == 2
+    assert len(urls) == 2
+    assert all("0000320193-11-000001" not in url for url in urls)
+    assert all("0000999999-24-000001" not in url for url in urls)
+    assert all("0000320193-20-000001" not in url for url in urls)
+    assert "documents=2" in capsys.readouterr().out

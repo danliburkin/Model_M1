@@ -49,6 +49,25 @@ def test_holdout_filing_date_is_not_kept() -> None:
     assert "0000320193-26-000099" not in [row[0] for row in filings]
 
 
+def test_holdout_acceptance_date_is_not_kept() -> None:
+    payload = {
+        "accessionNumber": ["H-1", "H-2", "P-1"],
+        "form": ["8-K", "8-K", "10-K"],
+        "items": ["2.02", "2.02", ""],
+        "filingDate": ["2026-04-30", "2026-04-30", "2026-04-30"],
+        "reportDate": ["2026-04-30", "2026-04-30", "2026-04-30"],
+        "acceptanceDateTime": [
+            "2026-05-01T00:30:00.000Z",
+            "2026-04-30T16:00:00.000Z",
+            "2026-05-01T00:30:00.000Z",
+        ],
+        "primaryDocument": ["a.htm", "b.htm", "c.htm"],
+    }
+    filings, periodic = sec_filings.rows_from(payload, CIK)
+    assert [row[0] for row in filings] == ["H-2"]
+    assert periodic == []
+
+
 def test_urls_pad_the_cik_and_keep_the_file_name() -> None:
     assert sec_filings.submissions_url(CIK) == (
         "https://data.sec.gov/submissions/CIK0000320193.json"

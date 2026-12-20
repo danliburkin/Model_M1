@@ -123,6 +123,9 @@ def _keep(row: dict, cik: int):
     filed = _day(row["filing_date"])
     if filed is not None and filed >= config.HOLDOUT_START:
         return None
+    accepted = _day(row["acceptance"])
+    if accepted is not None and accepted >= config.HOLDOUT_START:
+        return None
     if form in config.FILING_FORMS:
         return "filing", (
             accession,

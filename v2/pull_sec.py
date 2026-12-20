@@ -1,7 +1,8 @@
 """Pull SEC filings, Item 2.02 documents, and company facts.
 
-Each distinct CIK in cik_map is requested. filings also writes
-sec_periodic. A CIK or accession with an ok job_log row is skipped.
+filings and facts request member CIKs only. documents fetches Item 2.02
+filings in the F7.2 window. A CIK or accession with an ok job_log row
+is skipped. Each job prints how many it will request.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import config, db, sec_documents, sec_facts, sec_filings, sec_store
+from v2 import config, db, sec_documents, sec_facts, sec_filings, sec_scope, sec_store
 
 PARTS = ("filings", "documents", "facts")
 
@@ -42,6 +43,7 @@ def run(
     agent = _agent(user_agent)
     if part not in PARTS:
         raise RuntimeError(f"unknown SEC part: {part}")
+    sec_scope.require_ready(con)
     headers = {"User-Agent": agent}
     if part == "filings":
         return _filings(con, get, headers, clock, sleep)
@@ -63,54 +65,43 @@ def _agent(user_agent: str) -> str:
     return agent
 
 
-def _ciks(con) -> list[int]:
-    rows = con.execute(
-        "SELECT DISTINCT cik FROM cik_map WHERE cik IS NOT NULL ORDER BY cik"
-    ).fetchall()
-    if not rows:
-        raise RuntimeError("no cik_map rows; run ciks first")
-    return [int(row[0]) for row in rows]
-
-
 def _filings(con, get, headers, clock, sleep) -> int:
+    pending = _pending_ciks(con, "filings")
+    print(f"filings ciks={len(pending)}")
     total = 0
-    for cik in _ciks(con):
-        args = f"filings cik={cik}"
-        if sec_store.done(con, args):
-            continue
-        total += _pull_filings(con, get, headers, cik, args, clock, sleep)
+    for cik in pending:
+        total += _pull_filings(con, get, headers, cik, f"filings cik={cik}", clock, sleep)
     return total
 
 
 def _facts(con, get, headers, clock, sleep) -> int:
+    pending = _pending_ciks(con, "facts")
+    print(f"facts ciks={len(pending)}")
     total = 0
-    for cik in _ciks(con):
-        args = f"facts cik={cik}"
-        if sec_store.done(con, args):
-            continue
-        total += _pull_facts(con, get, headers, cik, args, clock, sleep)
+    for cik in pending:
+        total += _pull_facts(con, get, headers, cik, f"facts cik={cik}", clock, sleep)
     return total
 
 
 def _documents(con, get, headers, clock, sleep) -> int:
-    total = 0
-    for cik, accession in _earnings_filings(con):
+    pending = []
+    for cik, accession in sec_scope.document_filings(con):
         args = f"documents accession={accession}"
-        if sec_store.done(con, args):
-            continue
+        if not sec_store.done(con, args):
+            pending.append((cik, accession, args))
+    print(f"documents={len(pending)}")
+    total = 0
+    for cik, accession, args in pending:
         total += _pull_document(con, get, headers, cik, accession, args, clock, sleep)
     return total
 
 
-def _earnings_filings(con) -> list[tuple]:
-    rows = con.execute(
-        "SELECT cik, accession, items FROM sec_filing ORDER BY cik, accession"
-    ).fetchall()
-    kept = []
-    for cik, accession, items in rows:
-        if sec_filings.has_item(items, config.EARNINGS_ITEM):
-            kept.append((int(cik), accession))
-    return kept
+def _pending_ciks(con, part: str) -> list[int]:
+    pending = []
+    for cik in sec_scope.member_ciks(con):
+        if not sec_store.done(con, f"{part} cik={cik}"):
+            pending.append(cik)
+    return pending
 
 
 def _pull_filings(con, get, headers, cik, args, clock, sleep) -> int:

@@ -18,6 +18,8 @@ COVERAGE_COUNTS_SQL = SQL_DIR / "coverage_counts.sql"
 MEMBER_RANGES_SQL = SQL_DIR / "member_ranges.sql"
 GAP_COUNTS_SQL = SQL_DIR / "gap_counts.sql"
 REUSED_YEARS_SQL = SQL_DIR / "reused_years.sql"
+SEC_MEMBER_CIKS_SQL = SQL_DIR / "sec_member_ciks.sql"
+SEC_DOCUMENT_FILINGS_SQL = SQL_DIR / "sec_document_filings.sql"
 LEDGER_PATH = ROOT / "research" / "ledger.jsonl"
 FITS_PATH = ROOT / "research" / "fits.jsonl"
 CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
@@ -263,6 +265,11 @@ REUSED_TICKERS = (
     "DELL",
     "SNDK",
 )
+# BUILD F7.2. Item 2.02 documents filed in this window, inclusive.
+DOCUMENT_START = date(2011, 12, 1)
+DOCUMENT_END = LAST_INCLUDED_DATE
+# BUILD F7.2. A membership day this many calendar days from the filing date still counts.
+DOCUMENT_MEMBER_DAYS = 7
 # BUILD F7.2. The first date in this many characters of the exhibit is the release date.
 RELEASE_TEXT_CHARS = 3000
 EXHIBIT_PREFIX = "EX-99"
