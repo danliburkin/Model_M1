@@ -20,6 +20,7 @@ GAP_COUNTS_SQL = SQL_DIR / "gap_counts.sql"
 REUSED_YEARS_SQL = SQL_DIR / "reused_years.sql"
 SEC_MEMBER_CIKS_SQL = SQL_DIR / "sec_member_ciks.sql"
 SEC_DOCUMENT_FILINGS_SQL = SQL_DIR / "sec_document_filings.sql"
+SEC_404_CIKS_SQL = SQL_DIR / "sec_404_ciks.sql"
 LEDGER_PATH = ROOT / "research" / "ledger.jsonl"
 FITS_PATH = ROOT / "research" / "fits.jsonl"
 CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
@@ -274,6 +275,10 @@ DOCUMENT_MEMBER_DAYS = 7
 RELEASE_TEXT_CHARS = 3000
 EXHIBIT_PREFIX = "EX-99"
 PARSE_UNREADABLE = "unreadable"
+# PLAN S3.Fb. pull_sec logs this note on an HTTP 404 and writes no rows.
+SEC_404_NOTE = "404 no data"
+# PLAN S3.Fb. pull_tiingo logs this note on an HTTP 404 and asks again on a rerun.
+TIINGO_404_NOTE = "404"
 # BUILD §5.20. companyfacts keeps these tags and every unit published for them.
 FACT_TAGS = (EPS_TAG,) + REVENUE_TAGS + (SHARES_TAG,)
 SEC_SOURCE = "sec"

@@ -54,8 +54,13 @@ def run(
     pending = _pending(con, tiingo_plan.work_items(loaded, symbols))
     headers = _headers(key)
     total = 0
+    missing = []
     for item in pending:
         total += tiingo_store.pull_one(con, get, headers, item, clock, sleep)
+        if _not_found(con, item):
+            missing.append(item[0])
+    for ticker in sorted(set(missing)):
+        print(ticker)
     return total
 
 
@@ -84,6 +89,19 @@ def _headers(key: str) -> dict:
 
 def _pending(con, items: list[tuple]) -> list[tuple]:
     return [item for item in items if not _done(con, item)]
+
+
+def _not_found(con, item: tuple) -> bool:
+    row = con.execute(
+        """
+        SELECT status, note FROM job_log
+        WHERE job = ? AND args = ?
+        ORDER BY rowid DESC
+        LIMIT 1
+        """,
+        [tiingo_plan.JOB, tiingo_plan.segment_args(item)],
+    ).fetchone()
+    return row is not None and row[0] == "error" and row[1] == config.TIINGO_404_NOTE
 
 
 def _done(con, item: tuple) -> bool:

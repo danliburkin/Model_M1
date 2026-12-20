@@ -1,11 +1,11 @@
-"""Write docs/v2/checks/sec.md: acceptance clocks, missing documents, CIK gaps."""
+"""Write docs/v2/checks/sec.md: acceptance clocks, missing documents, CIK gaps, 404s."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
 
-from v2 import ciks, config, db, price_report, sec_filings
+from v2 import ciks, config, db, price_report, sec_filings, sec_scope
 
 
 @dataclass(frozen=True)
@@ -47,7 +47,9 @@ def sec_text(con, notes: dict | None = None) -> str:
     lines = _header()
     _add(lines, "Acceptance", kept, _accept_lines(accept_gaps(con)))
     _add(lines, "Missing documents", kept, _missing_lines(missing_documents(con)))
-    _add(lines, "CIK gaps", kept, _cik_lines(ciks.unmapped_tickers(con)))
+    _add(lines, "CIK gaps", kept, _bullets(ciks.unmapped_tickers(con), "No CIK gaps."))
+    gone = _bullets(sec_scope.not_found_ciks(con), "No member CIK returned HTTP 404.")
+    _add(lines, "404 no data", kept, gone)
     return "\n".join(lines)
 
 
@@ -150,6 +152,7 @@ def _header() -> list[str]:
         "Acceptance compares the Item 2.02 submission header with acceptance_json.",
         "Both clocks are read as published. The JSON Z suffix is not converted.",
         "CIK gaps are member symbols with at least one membership day outside cik_map.",
+        "404 no data lists member CIKs whose latest pull_sec request returned HTTP 404.",
         "",
     ]
 
@@ -183,10 +186,10 @@ def _missing_lines(rows: list[tuple[str, int]]) -> list[str]:
     return _table(("Accession", "CIK"), rows)
 
 
-def _cik_lines(tickers: list[str]) -> list[str]:
-    if not tickers:
-        return ["No CIK gaps."]
-    return [f"- {ticker}" for ticker in tickers]
+def _bullets(items: list, empty: str) -> list[str]:
+    if not items:
+        return [empty]
+    return [f"- {item}" for item in items]
 
 
 def _table(headers, rows) -> list[str]:

@@ -91,7 +91,10 @@ def _get(url, params, headers, source, pace_s, con, get, sleep, clock, as_json: 
             )
         except requests.RequestException:
             _write_log(con, called_at, source, safe_url, None, None)
-            raise
+            # Timeouts and dropped connections retry like a 5xx: no extra wait.
+            if attempt < config.HTTP_MAX_TRIES:
+                continue
+            raise RuntimeError(f"{source} request failed for {safe_url}")
         status = response.status_code
         body, n_items, bad_json = _read(response, as_json)
         _write_log(con, called_at, source, safe_url, status, n_items)
@@ -106,6 +109,11 @@ def _get(url, params, headers, source, pace_s, con, get, sleep, clock, as_json: 
             continue
         break
     raise RuntimeError(f"{source} HTTP {status} for {safe_url}")
+
+
+def is_not_found(error: Exception) -> bool:
+    """True when http raised the RuntimeError for an HTTP 404."""
+    return isinstance(error, RuntimeError) and " HTTP 404 " in str(error)
 
 
 def _pace(source: str, pace_s: float, sleep, clock) -> datetime:

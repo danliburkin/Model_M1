@@ -55,6 +55,21 @@ class Boom:
         raise AssertionError("a finished SEC request was sent again")
 
 
+class StatusGet:
+    def __init__(self, pages: dict, missing: set[str]) -> None:
+        self.pages = pages
+        self.missing = missing
+        self.calls = []
+
+    def __call__(self, url, params=None, headers=None, timeout=None):
+        self.calls.append({"url": url, "headers": headers, "timeout": timeout})
+        if url in self.missing:
+            return Response({"message": "missing"}, status_code=404)
+        if url not in self.pages:
+            raise AssertionError(f"unexpected SEC request {url}")
+        return Response(self.pages[url])
+
+
 @pytest.fixture(autouse=True)
 def fresh_pace():
     http._last_call.clear()
@@ -300,3 +315,91 @@ def test_document_outside_the_window_is_not_requested(capsys) -> None:
     assert all("0000999999-24-000001" not in url for url in urls)
     assert all("0000320193-20-000001" not in url for url in urls)
     assert "documents=2" in capsys.readouterr().out
+
+
+OTHER = 789019
+
+
+def _two_members(con) -> None:
+    con.execute(
+        """
+        INSERT INTO cik_map (ticker, valid_from, valid_to, cik, company, origin)
+        VALUES ('MSFT', '2011-01-03', NULL, ?, 'Microsoft', 'sec_tickers')
+        """,
+        [OTHER],
+    )
+    con.execute("INSERT INTO member_day (date, ticker) VALUES ('2024-02-01', 'MSFT')")
+
+
+def test_filings_404_writes_no_rows_and_the_job_goes_on() -> None:
+    con = _con()
+    _two_members(con)
+    pages = _pages()
+    pages["https://data.sec.gov/submissions/CIK0000789019.json"] = _load_json(
+        "sec_submissions_recent.json"
+    )
+    gone = "https://data.sec.gov/submissions/CIK0000320193.json"
+    fake = StatusGet(pages, {gone})
+    written = _run(con, fake, "filings")
+    urls = [call["url"] for call in fake.calls]
+    assert gone in urls
+    assert "https://data.sec.gov/submissions/CIK0000789019.json" in urls
+    assert con.execute("SELECT COUNT(*) FROM sec_filing WHERE cik = ?", [CIK]).fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM sec_filing WHERE cik = ?", [OTHER]).fetchone()[0] > 0
+    status, note, rows = con.execute(
+        "SELECT status, note, rows_written FROM job_log WHERE args = ?",
+        [f"filings cik={CIK}"],
+    ).fetchone()
+    assert (status, note, rows) == ("ok", "404 no data", 0)
+    assert written > 0
+    assert _run(con, Boom(), "filings") == 0
+
+
+def test_facts_404_writes_no_rows_and_the_job_goes_on() -> None:
+    con = _con()
+    _two_members(con)
+    pages = _pages()
+    pages["https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json"] = _load_json(
+        "sec_companyfacts.json"
+    )
+    gone = "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json"
+    fake = StatusGet(pages, {gone})
+    written = _run(con, fake, "facts")
+    urls = [call["url"] for call in fake.calls]
+    assert urls == [
+        gone,
+        "https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json",
+    ]
+    assert con.execute("SELECT COUNT(*) FROM sec_fact WHERE cik = ?", [CIK]).fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM sec_fact WHERE cik = ?", [OTHER]).fetchone()[0] == 4
+    status, note = con.execute(
+        "SELECT status, note FROM job_log WHERE args = ?",
+        [f"facts cik={CIK}"],
+    ).fetchone()
+    assert (status, note) == ("ok", "404 no data")
+    assert written == 4
+
+
+def test_document_404_writes_no_row_and_the_job_goes_on() -> None:
+    con = _con()
+    _run(con, FakeGet(_pages()), "filings")
+    gone = (
+        "https://www.sec.gov/Archives/edgar/data/320193/"
+        "000032019315000001/0000320193-15-000001.txt"
+    )
+    kept = (
+        "https://www.sec.gov/Archives/edgar/data/320193/"
+        "000032019324000006/0000320193-24-000006.txt"
+    )
+    fake = StatusGet(_pages(), {gone})
+    written = _run(con, fake, "documents")
+    urls = [call["url"] for call in fake.calls]
+    assert urls == [gone, kept]
+    stored = con.execute("SELECT accession FROM sec_document ORDER BY accession").fetchall()
+    assert stored == [("0000320193-24-000006",)]
+    status, note, rows = con.execute(
+        "SELECT status, note, rows_written FROM job_log WHERE args = ?",
+        ["documents accession=0000320193-15-000001"],
+    ).fetchone()
+    assert (status, note, rows) == ("ok", "404 no data", 0)
+    assert written == 1

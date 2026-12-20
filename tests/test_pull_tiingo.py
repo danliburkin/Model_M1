@@ -72,6 +72,19 @@ class ErrorGet:
         return Response({}, status_code=500)
 
 
+class MapGet:
+    def __init__(self, pages: dict) -> None:
+        self.pages = pages
+        self.calls = []
+
+    def __call__(self, url, params=None, headers=None, timeout=None):
+        self.calls.append(url)
+        if url not in self.pages:
+            raise AssertionError(f"unexpected Tiingo request {url}")
+        payload, status = self.pages[url]
+        return Response(payload, status_code=status)
+
+
 @pytest.fixture(autouse=True)
 def fresh_pace():
     http._last_call.clear()
@@ -376,6 +389,39 @@ def test_an_empty_membership_window_does_not_request(tmp_path) -> None:
     with pytest.raises(RuntimeError, match="membership"):
         _run(con, fake, _alias(tmp_path, ""), None)
     assert fake.calls == []
+
+
+def test_404_is_logged_and_the_next_symbol_is_requested(tmp_path, capsys) -> None:
+    con = _con()
+    path = _alias(tmp_path, "")
+    clock = Clock()
+    page = _fixture("tiingo_one.json")
+    fake = MapGet(
+        {
+            config.TIINGO + "/tiingo/daily/AAPL/prices": (page, 200),
+            config.TIINGO + "/tiingo/daily/CTRP/prices": ({"detail": "Not found."}, 404),
+            config.TIINGO + "/tiingo/daily/MSFT/prices": (page, 200),
+        }
+    )
+    written = _run(con, fake, path, ["AAPL", "CTRP", "MSFT"], clock)
+    assert [_symbol(url) for url in fake.calls] == ["AAPL", "CTRP", "MSFT"]
+    assert written == 2
+    logged = con.execute(
+        "SELECT args, status, note, rows_written FROM job_log ORDER BY args"
+    ).fetchall()
+    assert logged[1][1:] == ("error", "404", 0)
+    assert "CTRP" in logged[1][0]
+    assert KEY not in (logged[1][2] or "")
+    assert con.execute(
+        "SELECT COUNT(*) FROM tiingo_daily WHERE ticker = 'CTRP'"
+    ).fetchone()[0] == 0
+    assert capsys.readouterr().out.splitlines() == ["CTRP"]
+    again = MapGet(
+        {config.TIINGO + "/tiingo/daily/CTRP/prices": (page, 200)}
+    )
+    assert _run(con, again, path, ["AAPL", "CTRP", "MSFT"], clock) == 1
+    assert [_symbol(url) for url in again.calls] == ["CTRP"]
+    assert capsys.readouterr().out == ""
 
 
 def test_command_line_accepts_tickers_or_universe_s2() -> None:

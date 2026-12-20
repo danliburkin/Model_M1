@@ -231,32 +231,83 @@ def test_client_error_is_not_retried() -> None:
     assert [row[3] for row in _rows(con)] == [404]
 
 
-def test_connection_error_is_logged_once_and_not_retried() -> None:
+class FlakyGet:
+    def __init__(self, clock: Clock, outcomes: list) -> None:
+        self.clock = clock
+        self.outcomes = list(outcomes)
+        self.calls = []
+
+    def __call__(self, url, params=None, headers=None, timeout=None):
+        self.calls.append(url)
+        item = self.outcomes.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def test_connection_error_is_retried_like_a_5xx() -> None:
     clock = Clock()
     con = _schema()
-    calls = []
-
-    def boom(url, params=None, headers=None, timeout=None):
-        calls.append(url)
-        raise requests.ConnectionError("down")
-
-    with pytest.raises(requests.ConnectionError):
-        http.get_json(
-            "https://api.example.com/prices",
-            None,
-            None,
-            "tiingo",
-            0,
-            con,
-            boom,
-            clock.sleep,
-            clock,
-        )
-    assert calls == ["https://api.example.com/prices"]
+    fake = FlakyGet(
+        clock,
+        [requests.ConnectionError("down"), Response(200, [{"date": "2024-06-10"}])],
+    )
+    body = http.get_json(
+        "https://api.example.com/prices",
+        None,
+        None,
+        "tiingo",
+        0,
+        con,
+        fake,
+        clock.sleep,
+        clock,
+    )
+    assert body == [{"date": "2024-06-10"}]
+    assert len(fake.calls) == 2
+    assert clock.slept == []
     logged = _rows(con)
-    assert len(logged) == 1
-    assert logged[0][3] is None
+    assert [row[3] for row in logged] == [None, 200]
     assert logged[0][4] is None
+
+
+def test_timeout_is_retried_and_still_respects_pace() -> None:
+    clock = Clock()
+    con = _schema()
+    fake = FlakyGet(
+        clock,
+        [requests.Timeout("slow"), Response(200, {"ok": True})],
+    )
+    body = http.get_json(
+        "https://api.example.com/prices",
+        None,
+        None,
+        "alpaca",
+        75,
+        con,
+        fake,
+        clock.sleep,
+        clock,
+    )
+    assert body == {"ok": True}
+    assert len(fake.calls) == 2
+    assert clock.slept == [75]
+
+
+def test_connection_error_stops_after_four_tries() -> None:
+    clock = Clock()
+    con = _schema()
+    url = "https://api.example.com/KEYVALUE9999/prices"
+    headers = {"APCA-API-KEY-ID": "KEYVALUE9999"}
+    fake = FlakyGet(clock, [requests.ConnectionError("down")] * 4)
+    with pytest.raises(RuntimeError, match="request failed") as caught:
+        http.get_json(url, None, headers, "alpaca", 0, con, fake, clock.sleep, clock)
+    assert len(fake.calls) == 4
+    assert "KEYVALUE9999" not in str(caught.value)
+    logged = _rows(con)
+    assert len(logged) == 4
+    assert [row[3] for row in logged] == [None, None, None, None]
+    assert clock.slept == []
 
 
 def test_http_log_never_stores_a_key_or_a_token() -> None:

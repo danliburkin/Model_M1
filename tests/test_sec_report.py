@@ -114,6 +114,31 @@ def test_rewrite_keeps_an_owner_note(tmp_path) -> None:
     con.close()
 
 
+def test_member_cik_with_404_is_listed() -> None:
+    con = _con()
+    con.execute(
+        """
+        INSERT INTO cik_map (ticker, valid_from, valid_to, cik, company, origin)
+        VALUES ('ZZZZ', '2011-01-03', NULL, 9, 'Not a member', 'sec_tickers')
+        """
+    )
+    con.execute(
+        """
+        INSERT INTO job_log (
+            job, args, started_at, finished_at, rows_written, status, note
+        )
+        VALUES
+            ('pull_sec', 'facts cik=1', '2024-02-01', '2024-02-01', 0, 'ok', '404 no data'),
+            ('pull_sec', 'facts cik=9', '2024-02-01', '2024-02-01', 0, 'ok', '404 no data')
+        """
+    )
+    text = sec_report.sec_text(con)
+    section = text.split("## 404 no data")[1]
+    assert "- 1" in section
+    assert "- 9" not in section
+    con.close()
+
+
 def test_empty_membership_raises() -> None:
     con = db.connect(":memory:")
     db.run_sql_file(con, config.RAW_SCHEMA)

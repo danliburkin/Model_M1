@@ -15,6 +15,8 @@ def pull_one(con, get, headers: dict, item: tuple, clock, sleep) -> int:
         bars = tiingo_rows.rows_from(body, item)
         return _store(con, item, bars, started, clock)
     except Exception as error:
+        missing = http.is_not_found(error)
+        note = config.TIINGO_404_NOTE if missing else str(error)
         _log(
             con,
             tiingo_plan.segment_args(item),
@@ -22,8 +24,10 @@ def pull_one(con, get, headers: dict, item: tuple, clock, sleep) -> int:
             clock(),
             0,
             "error",
-            str(error),
+            note,
         )
+        if missing:
+            return 0
         raise
 
 

@@ -22,6 +22,12 @@ def member_ciks(con) -> list[int]:
     return [int(row[0]) for row in rows]
 
 
+def not_found_ciks(con) -> list[int]:
+    """Member CIKs whose latest pull_sec request was logged 404 no data."""
+    rows = con.execute(config.SEC_404_CIKS_SQL.read_text(encoding="utf-8")).fetchall()
+    return [int(row[0]) for row in rows]
+
+
 def document_filings(con) -> list[tuple]:
     """(cik, accession) for Item 2.02 filings in the F7.2 window."""
     require_ready(con)

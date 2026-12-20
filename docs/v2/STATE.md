@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Fa scoped the SEC pull to member CIKs. Next are S3.Fb to S3.Ff and review S3.Rd, then STOP for S3.3.
+- Stage: 3. S3.Fb retries network errors and continues after a 404. Next are S3.Fc to S3.Ff and review S3.Rd, then STOP for S3.3.
 
 ## Last task
-- 2026-12-20: S3.Fa. `pull_sec filings` and `facts` request only CIKs that `cik_map` maps to a member ticker on a membership day. `documents` fetches Item 2.02 filings dated 2011-12-01 to 2026-04-30 whose CIK maps to a member within 7 calendar days of the filing date. A filing whose acceptance date is on or after the holdout is not stored. Each job prints the remaining CIK or document count before the first request. RUNBOOK §6.3 notes member scope and that printed count. Files: `v2/pull_sec.py`, `v2/sec_scope.py`, `v2/sec_filings.py`, `v2/config.py`, `v2/sql/sec_member_ciks.sql`, `v2/sql/sec_document_filings.sql`, `tests/test_pull_sec.py`, `tests/test_sec_scope.py`, `tests/test_sec_filings.py`, `tests/test_config.py`, `docs/v2/RUNBOOK.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 326 passed.
+- 2026-12-20: S3.Fb. `http` retries `requests.RequestException` like a 5xx (4 tries, no extra wait) and then raises `RuntimeError`. `pull_sec` logs an HTTP 404 `ok` with note `404 no data`, writes no rows, and continues; `checks sec` lists those member CIKs. `pull_tiingo` logs a 404 `error` with note `404`, continues, prints the member tickers, and a rerun requests them again. Files: `v2/http.py`, `v2/pull_sec.py`, `v2/pull_tiingo.py`, `v2/tiingo_store.py`, `v2/sec_scope.py`, `v2/sec_report.py`, `v2/config.py`, `v2/sql/sec_404_ciks.sql`, `tests/test_http.py`, `tests/test_pull_sec.py`, `tests/test_pull_tiingo.py`, `tests/test_sec_report.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 333 passed.
 
 ## Next
-- S3.Fb [AGENT]: not-found and network errors (S3.Rb-1).
+- S3.Fc [AGENT]: release date (S3.Ra-3; abbreviated months, skip ended/as-of dates, `exhibit_head`).
 
 ## Test status
-- 2026-12-20: `python -m pytest -q` — 326 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-20: `python -m pytest -q` — 333 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -35,7 +35,8 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - Stage 0's `HOLDOUT_START` in `research/panel.py` stays put. `config.HOLDOUT_START` is the same date, and a test checks that.
 - `get_json` and `get_text` also take `con`, `sleep` and `clock`. `clock` returns a naive UTC datetime. A test's `sleep` advances that clock.
 - Pacing is per `source`, from one request start to the next. The first call of a source does not wait.
-- A 429 that will be retried sleeps `HTTP_WAIT_429_S`, and the next try still obeys `pace_s`, so the gap is the longer of the two. Other 4xx are not retried. A `requests.RequestException` is logged with NULL status and is not retried. After 4 tries the call raises `RuntimeError`. There is no custom exception class.
+- Superseded 2026-12-20 by S3.Fb. A `requests.RequestException` is logged with NULL status and is not retried. Other 4xx are not retried. After 4 tries the call raises `RuntimeError`. There is no custom exception class.
+- A 429 that will be retried sleeps `HTTP_WAIT_429_S`, and the next try still obeys `pace_s`, so the gap is the longer of the two. Other 4xx are not retried.
 - `http_log` is a plain INSERT, one row per try. The logged URL drops the fragment and any query name containing key, token, secret, password or authorization, and replaces secret header values of length 8 or more with `REDACTED`. The outgoing request still sends the key. `User-Agent` is not a secret.
 - `n_items` is the list length, the `option_contracts` length, or the number of rows under `bars`. Any other JSON object counts as 1. Text counts as 1, or 0 when empty. Unparseable JSON logs NULL.
 - `HTTP_TIMEOUT_S` is 60. BUILD states no timeout.
@@ -123,6 +124,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-20 (owner, amendment under P§9, before any S2 outcome): B§4 F7.2 and B§5.17 release date. Abbreviated month names are read, spaces are collapsed before the 3,000-character window, and a date that follows "ended", "ending" or "as of" within 20 characters is skipped; `sec_document.exhibit_head` keeps the first 5,000 characters of the text. Reason: NVIDIA's EX-99.1 of 2024-02-21 is dated "Feb. 21, 2024" and names "the fourth quarter ended January 28, 2024"; the original rule read 2024-01-28, so P§6.3 would drop the event as late. P§6.3 itself is unchanged.
 - 2026-12-20 (owner, missing-data rule under P§9, before any S1 outcome): q is NULL when the ticker has no Tiingo row in (t − 365 days, t]; those bars are dropped and counted as `no_dividend_data`. Reason: S3.Rc-1, a missing Tiingo history gave q = 0 and IV 0.245 instead of 0.250. The B§5.7 formula is unchanged.
 - S3.Fa: a member CIK is a `cik_map` row whose ticker is in `member_day` and whose `valid_from`/`valid_to` cover that membership date. Documents keep a filing when that join holds on a membership day at most 7 calendar days from `filing_date`. The printed count is the remaining requests after resume skip. A missing `acceptanceDateTime` is kept when `filing_date` is before the holdout. Empty `member_day` raises. Periodic rows also drop a holdout acceptance date. RUNBOOK still says about 5,000 documents; the job prints the real count. Unique member tickers from 2011-01-03 through 2026-04-30: 246.
+- S3.Fb: a `requests.RequestException` retries like a 5xx, with no extra wait, and after 4 tries raises `RuntimeError` (`request failed`). A 404 is still one try and still raises `RuntimeError` with `HTTP 404`. `pull_sec` treats that 404 as done: `job_log` `ok`, note `404 no data`, 0 rows, and existing rows for that CIK or accession are left as they were. PLAN applies the facts 404 rule to filings and documents as well. `checks sec` lists a member CIK when the latest `pull_sec` row for that request has that note. `pull_tiingo` prints each 404 member ticker once, sorted, and exits 0. The S0.5 test that a connection error was not retried encoded the old rule and now expects the retry.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -140,6 +142,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - BUILD §1.1 does not list `sec_periodic`. PLAN S3.1 adds that raw table. Export does not copy it.
 - PLAN S3.2 names members. `checks gaps` also lists QQQ and SPY, which the stock and option pulls include.
 - BUILD §2 lists `checks.py` as `prices | membership | pilot-pick | pilot | gaps | sec | coverage | events`. PLAN S3.2b adds `reused`.
+- BUILD F7.3 names a 404 only for companyfacts. PLAN S3.Fb applies the same `ok` / `404 no data` log to `pull_sec` filings, documents and facts.
 
 ## Open problems and questions for the owner
 - (none yet)
@@ -181,3 +184,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-19 S3.Ra: review of S4.1, S4.2, S3.1, S3.2 and S3.2b. 2 A, 5 B. 318 passed.
 - 2026-12-19 S3.Rb: catch-up review of the download modules S3.3 runs. 1 A, 3 B. 318 passed.
 - 2026-12-19 S3.Rc: catch-up review of the surface modules S4.3 runs. 0 A, 3 B. 318 passed.
+- 2026-12-20 S3.Fa: SEC pull scoped to member CIKs; documents limited to the F7.2 window. 326 passed.

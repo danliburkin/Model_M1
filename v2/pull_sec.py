@@ -16,7 +16,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import config, db, sec_documents, sec_facts, sec_filings, sec_scope, sec_store
+from v2 import config, db, http, sec_documents, sec_facts, sec_filings, sec_scope, sec_store
 
 PARTS = ("filings", "documents", "facts")
 
@@ -120,8 +120,7 @@ def _pull_filings(con, get, headers, cik, args, clock, sleep) -> int:
             periodic.extend(more_periodic)
         count = sec_store.replace_filings(con, cik, filings, periodic)
     except Exception as error:
-        sec_store.log(con, args, started, clock(), 0, "error", str(error))
-        raise
+        return _miss(con, args, started, clock, error)
     sec_store.log(con, args, started, clock(), count, "ok", None)
     return count
 
@@ -134,8 +133,7 @@ def _pull_facts(con, get, headers, cik, args, clock, sleep) -> int:
         )
         count = sec_store.replace_facts(con, cik, sec_facts.rows_from(payload, cik))
     except Exception as error:
-        sec_store.log(con, args, started, clock(), 0, "error", str(error))
-        raise
+        return _miss(con, args, started, clock, error)
     sec_store.log(con, args, started, clock(), count, "ok", None)
     return count
 
@@ -154,10 +152,18 @@ def _pull_document(con, get, headers, cik, accession, args, clock, sleep) -> int
         parsed = sec_documents.parse_submission(text)
         sec_store.write_document(con, accession, parsed)
     except Exception as error:
-        sec_store.log(con, args, started, clock(), 0, "error", str(error))
-        raise
+        return _miss(con, args, started, clock, error)
     sec_store.log(con, args, started, clock(), 1, "ok", None)
     return 1
+
+
+def _miss(con, args, started, clock, error) -> int:
+    """A 404 is done with no rows. Any other error is logged and raised."""
+    if http.is_not_found(error):
+        sec_store.log(con, args, started, clock(), 0, "ok", config.SEC_404_NOTE)
+        return 0
+    sec_store.log(con, args, started, clock(), 0, "error", str(error))
+    raise error
 
 
 def main() -> None:
