@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. Owner triage of S3.Rd done (2026-12-20). Next are S3.Fg, S3.Fh and S3.Fi and their review S3.Re, then STOP for S3.3.
+- Stage: 3. S3.Fg done. Next are S3.Fh and S3.Fi and their review S3.Re, then STOP for S3.3.
 
 ## Last task
-- 2026-12-20: S3.Rd. Review of S3.Fa through S3.Ff. 1 A, 3 B. `checks sec` lists Item 2.02 filings that F7.2 does not fetch. Files: `docs/v2/reviews/S3.Rd.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 351 passed.
+- 2026-12-20: S3.Fg. `checks sec` lists as missing only the F7.2 filings that `sec_scope.document_filings` selects and that have no `sec_document` row. OLD-1 and FAR-1 are not listed; NEAR-1 is listed until its document is stored. Files: `v2/sec_report.py`, `tests/test_sec_report.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 352 passed.
 
 ## Next
-- S3.Fg [AGENT]: missing documents in `checks sec` (S3.Rd-1).
+- S3.Fh [AGENT]: release-date skip and option gaps (S3.Rd-2, S3.Rd-3).
 
 ## Test status
-- 2026-12-20: `python -m pytest -q` — 351 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-20: `python -m pytest -q` — 352 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -130,6 +130,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Fe: `dividend_yield` still needs a positive raw VWAP. q is NULL when `tiingo_daily` has no row for that ticker in (t − 365 days, t], including when older Tiingo rows exist. A Tiingo row in the window with `div_cash` 0 or NULL still gives q = 0. `bar_skip` order is days, market (spot or bill), `no_dividend_data`, trades, vwap, strike, otm. A missing spot still wins over a NULL q. `surface_month.month` is `YYYY-MM`. Counts use bars whose date is in the run window. A rerun deletes months that overlap the window, then inserts. `checks coverage` sums those months per ticker and prints 0 when a ticker has no `surface_month` row. Names that are neither members nor QQQ or SPY stay out of that table.
 - S3.Ff: each calendar month is clipped to `--start` and `--end`. Coverage is rebuilt once after every month, because eligible looks at the previous 60 sessions and can cross a month boundary. `db.replace_rows` loads a DataFrame: date columns become datetime, text columns go through pandas StringDtype and then object with `None`, because dtype `str` is rejected and StringDtype stores a missing value as the text `<NA>`. Empty row lists write nothing. `surface_month` uses the same insert.
 - 2026-12-20 (owner): triage of S3.Rd. Accepted as tasks S3.Fg to S3.Fi: S3.Rd-1, S3.Rd-2 (the skip word may end up to 20 characters before the date), S3.Rd-3 (longest missing run per option name, RUNBOOK wording), S3.Rd-4 (whole-month surface windows), and one from Claude's review: network retries had no wait, so four tries could fail within a second of a Wi-Fi drop.
+- S3.Fg: `missing_documents` lists accessions from `sec_scope.document_filings` that have no `sec_document` row, sorted by accession. An empty `cik_map` raises, because `document_filings` requires the map. Acceptance comparison still covers every stored Item 2.02 document.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -196,3 +197,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-20 S3.Fd: `checks gaps` lists option names with any missing member day; `pull_stocks` retries a 0-row segment. 343 passed.
 - 2026-12-20 S3.Fe: NULL q when Tiingo has no trailing-year row; `surface_month` drop counts; `checks coverage` prints them. 349 passed.
 - 2026-12-20 S3.Ff: surface writes one calendar month at a time with a DataFrame insert. 351 passed.
+- 2026-12-20 S3.Rd: review of S3.Fa through S3.Ff. 1 A, 3 B. 351 passed.

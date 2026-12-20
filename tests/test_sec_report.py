@@ -89,6 +89,47 @@ def test_missing_document_and_cik_gap_are_listed() -> None:
     con.close()
 
 
+def test_missing_documents_follow_the_f72_window() -> None:
+    con = db.connect(":memory:")
+    db.run_sql_file(con, config.RAW_SCHEMA)
+    con.execute("INSERT INTO member_day (date, ticker) VALUES ('2024-02-01', 'AAPL')")
+    con.execute(
+        """
+        INSERT INTO cik_map (ticker, valid_from, valid_to, cik, company, origin)
+        VALUES ('AAPL', '2011-01-03', NULL, 320193, 'Apple Inc.', 'sec_tickers')
+        """
+    )
+    for accession, filing_date in (
+        ("OLD-1", "2011-11-30"),
+        ("FAR-1", "2020-06-01"),
+        ("NEAR-1", "2024-02-01"),
+    ):
+        con.execute(
+            """
+            INSERT INTO sec_filing (
+                accession, cik, form, items, filing_date, report_date,
+                acceptance_json, primary_document
+            )
+            VALUES (?, 320193, '8-K', '2.02', ?, ?, '2024-02-01T16:00:00.000Z', 'a.htm')
+            """,
+            [accession, filing_date, filing_date],
+        )
+    missing = sec_report.missing_documents(con)
+    assert missing == [("NEAR-1", 320193)]
+    text = sec_report.sec_text(con)
+    section = text.split("## Missing documents")[1].split("## ")[0]
+    assert "NEAR-1" in section
+    assert "OLD-1" not in section
+    assert "FAR-1" not in section
+    _document(con, "NEAR-1", "20240201160000")
+    assert sec_report.missing_documents(con) == []
+    stored = sec_report.sec_text(con)
+    stored_section = stored.split("## Missing documents")[1].split("## ")[0]
+    assert "NEAR-1" not in stored_section
+    assert "No Item 2.02 filing is missing a document." in stored_section
+    con.close()
+
+
 def test_json_clock_ignores_the_zone_suffix() -> None:
     assert sec_report.json_clock("2024-02-01T16:30:55.000Z") == "20240201163055"
     assert sec_report.header_clock("20240201163055") == "20240201163055"
