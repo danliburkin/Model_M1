@@ -24,9 +24,16 @@ def test_missing_stock_and_option_bars_are_listed() -> None:
     assert "| AAA |" not in tiingo
     assert "| QQQ | 4 | 0 | 4 | 2012-01-03 | 2024-01-03 |" in tiingo
     assert "| CCC | 2 | 0 | 2 | 2024-01-02 | 2024-01-03 |" in option
-    assert "| AAA |" not in option
+    assert "| AAA | 2 | 1 | 1 | 2024-01-03 | 2024-01-03 |" in option
     assert "| BBB |" not in option
     assert "| QQQ | 2 | 0 | 2 | 2024-01-02 | 2024-01-03 |" in option
+    con.close()
+
+
+def test_an_option_bar_on_one_of_two_member_days_lists_one_missing() -> None:
+    con = raw()
+    option = gap_report.gaps_text(con).split("## Option bars")[1]
+    assert "| AAA | 2 | 1 | 1 | 2024-01-03 | 2024-01-03 |" in option
     con.close()
 
 

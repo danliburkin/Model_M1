@@ -11,7 +11,7 @@ DAY_2024B = date(2024, 1, 3)
 
 
 def raw():
-    """AAA is complete. BBB misses Alpaca. CCC has no option bars. QQQ is empty."""
+    """AAA misses one option day. BBB misses Alpaca. CCC has no option bars. QQQ is empty."""
     con = db.connect(":memory:")
     db.run_sql_file(con, config.RAW_SCHEMA)
     _calendar(con)

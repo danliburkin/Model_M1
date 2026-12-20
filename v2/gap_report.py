@@ -1,7 +1,7 @@
 """Write docs/v2/checks/gaps.md from the raw database.
 
 A member session is missing a stock bar when Alpaca or Tiingo has no row.
-An option name is listed when it has no option bar on any expected day.
+An option session is missing when no option bar exists for that underlying.
 QQQ and SPY are checked on every session of the same windows.
 """
 
@@ -125,8 +125,8 @@ def _header() -> list[str]:
         (
             "Option bars: membership days from "
             f"{config.OPTION_START.isoformat()} through "
-            f"{config.OPTION_END.isoformat()}. A name is listed only when it "
-            "has no option bar on any of those days."
+            f"{config.OPTION_END.isoformat()}. A name is listed when any of "
+            "those days has no option bar."
         ),
         "For each listed symbol, add a row to data/ticker_alias.csv if the query symbol differs, then rerun that pull.",
         "",

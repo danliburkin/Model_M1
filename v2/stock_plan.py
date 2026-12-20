@@ -63,7 +63,7 @@ def work_items(rows: list[tuple], symbols: list[str], start: date, end: date) ->
 
 
 def segment_args(item: tuple) -> str:
-    """Identity of one finished segment. A matching ok row is not pulled again."""
+    """Identity of one finished segment. An ok row with bars is not pulled again."""
     member, query, adjustment, start, end = item
     return (
         f"ticker={member} query={query} adjustment={adjustment} "

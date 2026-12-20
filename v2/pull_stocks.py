@@ -4,7 +4,7 @@ Up to 100 symbols share a request. The next page sends page_token set to
 the previous next_page_token. adjustment=raw and adjustment=all are
 separate requests. The stored ticker is the member symbol; ticker_alias
 source alpaca supplies the query symbol. A segment with an ok job_log
-row is not requested again.
+row that wrote at least one bar is not requested again.
 """
 
 from __future__ import annotations
@@ -105,7 +105,7 @@ def _done(con, item: tuple) -> bool:
     found = con.execute(
         """
         SELECT 1 FROM job_log
-        WHERE job = ? AND status = 'ok' AND args = ?
+        WHERE job = ? AND status = 'ok' AND args = ? AND rows_written > 0
         LIMIT 1
         """,
         [stock_plan.JOB, stock_plan.segment_args(item)],

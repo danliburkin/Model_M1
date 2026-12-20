@@ -2,7 +2,7 @@
 -- Members: membership days in the source window.
 -- QQQ and SPY: every session in that window.
 -- Alpaca needs both raw and all. Tiingo needs a daily row.
--- An option name is listed only when it has no option bar on any expected day.
+-- An option name is listed when any expected session has no option bar.
 -- Placeholders are filled by gap_report before the script runs.
 
 WITH refs AS (
@@ -122,7 +122,7 @@ option_gap AS (
         ON option_present.ticker = option_days.ticker
        AND option_present.date = option_days.date
     GROUP BY option_days.ticker
-    HAVING COUNT(option_present.date) = 0
+    HAVING COUNT(*) > COUNT(option_present.date)
 )
 SELECT source, ticker, expected, present, missing, first_missing, last_missing
 FROM alpaca_gap

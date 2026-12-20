@@ -237,7 +237,7 @@ python -m v2.checks reused                 # member years with no 10-K, 10-Q, 20
 ```
 
 - **Gaps.** For each symbol in `gaps.md`, add a row to `data/ticker_alias.csv` (for example a renamed company), then rerun that pull.
-- **Reused tickers.** For each year in `reused.md`, correct `data/cik_manual.csv`, then rerun `python -m v2.ciks` and `python -m v2.pull_sec filings`.
+- **Reused tickers.** The years in `reused.md` are candidates to check. Edit `data/cik_manual.csv` only when the mapped CIK is the wrong company, then rerun `python -m v2.ciks` and `python -m v2.pull_sec filings`.
 
 ```bash
 python -m v2.export

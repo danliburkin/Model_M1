@@ -276,6 +276,28 @@ def test_resume_skips_a_finished_segment_and_a_refetch_replaces_it(tmp_path) -> 
     ]
 
 
+def test_a_null_bars_segment_is_requested_again_on_rerun(tmp_path) -> None:
+    con = _con()
+    path = _alias(tmp_path, "")
+    start, end = date(2024, 6, 3), date(2024, 6, 4)
+    empty = _fixture("alpaca_bars_empty.json")
+    first = FakeGet([empty, empty])
+    assert _run(con, first, path, ["AAPL"], start, end) == 0
+    assert con.execute("SELECT COUNT(*) FROM alpaca_stock_bar").fetchone()[0] == 0
+    logged = con.execute(
+        "SELECT rows_written, status FROM job_log ORDER BY args"
+    ).fetchall()
+    assert logged == [(0, "ok"), (0, "ok")]
+    page = _fixture("alpaca_aapl_two.json")
+    second = FakeGet([page, page])
+    assert _run(con, second, path, ["AAPL"], start, end) == 4
+    assert [call["params"]["adjustment"] for call in second.calls] == ["raw", "all"]
+    assert con.execute("SELECT COUNT(*) FROM alpaca_stock_bar").fetchone()[0] == 4
+    boom = Boom()
+    assert _run(con, boom, path, ["AAPL"], start, end) == 0
+    assert boom.calls == []
+
+
 def test_an_error_is_retried_on_the_next_run(tmp_path) -> None:
     con = _con()
     path = _alias(tmp_path, "")
