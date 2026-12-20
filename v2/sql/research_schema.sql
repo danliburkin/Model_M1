@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS sec_document (
     acceptance_header VARCHAR,
     exhibit_type VARCHAR,
     release_date DATE,
+    exhibit_head VARCHAR,
     parse_status VARCHAR
 );
 

@@ -102,9 +102,9 @@ WHERE TRY_CAST(substr(trim(acceptance_json), 1, 10) AS DATE) < DATE '__HOLDOUT_S
 
 -- acceptance_header is New York local time, YYYYMMDDHHMMSS.
 INSERT OR REPLACE INTO sec_document (
-    accession, acceptance_header, exhibit_type, release_date, parse_status
+    accession, acceptance_header, exhibit_type, release_date, exhibit_head, parse_status
 )
-SELECT accession, acceptance_header, exhibit_type, release_date, parse_status
+SELECT accession, acceptance_header, exhibit_type, release_date, exhibit_head, parse_status
 FROM raw.sec_document
 WHERE TRY_CAST(
         substr(trim(acceptance_header), 1, 4) || '-'

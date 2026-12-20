@@ -165,7 +165,8 @@ def test_documents_fetch_only_item_2_02_and_parse_the_exhibit() -> None:
     written = _run(con, fake, "documents")
     rows = con.execute(
         """
-        SELECT accession, acceptance_header, exhibit_type, release_date, parse_status
+        SELECT accession, acceptance_header, exhibit_type, release_date,
+               parse_status, exhibit_head
         FROM sec_document
         ORDER BY accession
         """
@@ -181,10 +182,22 @@ def test_documents_fetch_only_item_2_02_and_parse_the_exhibit() -> None:
             "000032019324000006/0000320193-24-000006.txt"
         ),
     ]
-    assert rows == [
-        ("0000320193-15-000001", "20240201163055", "EX-99.1", date(2024, 2, 1), None),
-        ("0000320193-24-000006", "20240201163055", "EX-99.1", date(2024, 2, 1), None),
-    ]
+    assert rows[0][:5] == (
+        "0000320193-15-000001",
+        "20240201163055",
+        "EX-99.1",
+        date(2024, 2, 1),
+        None,
+    )
+    assert rows[1][:5] == (
+        "0000320193-24-000006",
+        "20240201163055",
+        "EX-99.1",
+        date(2024, 2, 1),
+        None,
+    )
+    assert "February 1, 2024" in rows[0][5]
+    assert "February 1, 2024" in rows[1][5]
     assert written == 2
 
 

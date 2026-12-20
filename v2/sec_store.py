@@ -49,15 +49,16 @@ def replace_facts(con, cik: int, rows: list[tuple]) -> int:
 
 
 def write_document(con, accession: str, parsed: tuple) -> None:
-    header, exhibit, released, status = parsed
+    header, exhibit, released, status, head = parsed
     con.execute(
         """
         INSERT OR REPLACE INTO sec_document (
-            accession, acceptance_header, exhibit_type, release_date, parse_status
+            accession, acceptance_header, exhibit_type, release_date,
+            exhibit_head, parse_status
         )
-        VALUES (?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
-        [accession, header, exhibit, released, status],
+        [accession, header, exhibit, released, head, status],
     )
 
 

@@ -125,6 +125,7 @@ TABLES = {
             "acceptance_header": "VARCHAR",
             "exhibit_type": "VARCHAR",
             "release_date": "DATE",
+            "exhibit_head": "VARCHAR",
             "parse_status": "VARCHAR",
         },
     },
@@ -211,6 +212,36 @@ def _primary_key(con: duckdb.DuckDBPyConnection, table: str) -> list[str]:
     if not rows:
         return []
     return list(rows[0][0])
+
+
+def test_old_sec_document_table_gains_exhibit_head() -> None:
+    con = db.connect(":memory:")
+    con.execute(
+        """
+        CREATE TABLE sec_document (
+            accession VARCHAR PRIMARY KEY,
+            acceptance_header VARCHAR,
+            exhibit_type VARCHAR,
+            release_date DATE,
+            parse_status VARCHAR
+        )
+        """
+    )
+    con.execute(
+        """
+        INSERT INTO sec_document (
+            accession, acceptance_header, exhibit_type, release_date, parse_status
+        )
+        VALUES ('A-1', '20240201163055', 'EX-99.1', '2024-02-01', NULL)
+        """
+    )
+    db.run_sql_file(con, config.RAW_SCHEMA)
+    names = [name for name, _type in _columns(con, "sec_document")]
+    row = con.execute(
+        "SELECT accession, exhibit_head FROM sec_document"
+    ).fetchone()
+    assert "exhibit_head" in names
+    assert row == ("A-1", None)
 
 
 def test_raw_schema_applies_twice() -> None:

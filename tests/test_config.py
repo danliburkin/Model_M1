@@ -256,6 +256,8 @@ def test_build_choices_equal_the_build_spec() -> None:
         "SNDK",
     )
     assert config.RELEASE_TEXT_CHARS == 3000
+    assert config.EXHIBIT_HEAD_CHARS == 5000
+    assert config.RELEASE_SKIP_CHARS == 20
     assert config.EXHIBIT_PREFIX == "EX-99"
     assert config.PARSE_UNREADABLE == "unreadable"
     assert config.FACT_TAGS == (

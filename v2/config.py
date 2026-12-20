@@ -273,6 +273,10 @@ DOCUMENT_END = LAST_INCLUDED_DATE
 DOCUMENT_MEMBER_DAYS = 7
 # BUILD F7.2. The first date in this many characters of the exhibit is the release date.
 RELEASE_TEXT_CHARS = 3000
+# BUILD F7.2. exhibit_head keeps this many characters of the collapsed exhibit text.
+EXHIBIT_HEAD_CHARS = 5000
+# BUILD F7.2. A date that follows ended, ending or as of within this many characters is skipped.
+RELEASE_SKIP_CHARS = 20
 EXHIBIT_PREFIX = "EX-99"
 PARSE_UNREADABLE = "unreadable"
 # PLAN S3.Fb. pull_sec logs this note on an HTTP 404 and writes no rows.

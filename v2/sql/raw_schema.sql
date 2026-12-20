@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS sec_document (
     acceptance_header VARCHAR,
     exhibit_type VARCHAR,
     release_date DATE,
+    exhibit_head VARCHAR,
     parse_status VARCHAR
 );
 
@@ -155,3 +156,6 @@ CREATE TABLE IF NOT EXISTS job_log (
     status VARCHAR,
     note VARCHAR
 );
+
+-- PLAN S3.Fc. A lab database created before exhibit_head still has the old table.
+ALTER TABLE sec_document ADD COLUMN IF NOT EXISTS exhibit_head VARCHAR;
