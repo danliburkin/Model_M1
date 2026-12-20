@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Ra (2 A, 5 B), S3.Rb (1 A, 3 B) and S3.Rc (0 A, 3 B) are done. STOP for S3.3.
+- Stage: 3. Owner triage of the Stage 3 reviews done (2026-12-20). Next are the fix tasks S3.Fa to S3.Ff and their review S3.Rd, then STOP for S3.3.
 
 ## Last task
 - 2026-12-19: S3.Rc. Catch-up review of `bs`, `surface`, `surface_points`, `surface_fit`, `surface_read`, `views.sql` and `coverage.sql`. Wrote `docs/v2/reviews/S3.Rc.md` (0 A, 3 B). No code change. Files: `docs/v2/reviews/S3.Rc.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 318 passed.
 
 ## Next
-- S3.3 [DAN]: run the full downloads in RUNBOOK §6.3; fill aliases and CIK rows from the check files; `export`; commit the check files. Read `docs/v2/reviews/S3.Ra.md`, `S3.Rb.md` and `S3.Rc.md` first.
+- S3.Fa [AGENT]: SEC scope (S3.Ra-1, S3.Ra-5).
 
 ## Test status
 - 2026-12-19: `python -m pytest -q` — 318 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -119,6 +119,9 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-19 (owner, S3.0b): `data/cik_manual.csv` has 87 rows for 83 symbols: the 66 symbols in `cik_candidates.md`, three of them with a CIK change during membership (ESRX from 2012-04-02, MYL from 2015-02-27, LMCA from 2013-01-15), plus 17 reused or successor symbols cut at the change date (AVGO, BATRA, BATRK, DELL, FOX, FOXA, GOLD, GOOG, GOOGL, LBTYA, LIFE, LILA, LILAK, MRVL, NWSA, SIRI, SNDK). Tiingo named a later owner for ALTR, ANSS, CA, DTV, FB, GENZ, PCLN, SHLD and SPLS; their rows name the member company. `python -m v2.ciks` prints no symbol. Weak points: SIAL has two CIKs under one name (90185 kept); the Avago to Broadcom Ltd date 2016-02-01 is not verified; S3.2b cannot flag a reused symbol whose new owner files every year.
 - 2026-12-19 (owner): Tiingo keys history by today's symbol, so a reused symbol can return another company's prices with no gap. Example: GOLD was Randgold's Nasdaq symbol while it was a member, and Barrick's NYSE symbol from 2019-01-02 to 2025-05-08. At S3.3, before Tiingo prices are used, check that the history of each of the 17 reused symbols above and the 9 with a later Tiingo owner belongs to the member company.
 - 2026-12-19 (owner): review tasks (`docs/v2/REVIEW.md`) come before each owner step that runs new code on real data: S3.Ra to S3.Rc before S3.3, S5.R before S5.4, S6.Ra and S6.Rb before S6.6, S7.R before S7.3. S3.Rb and S3.Rc are one-off catch-up reviews of the Stage 1 and 2 code that S3.3 and S4.3 run on all names. A review changes no code; the owner turns accepted findings into tasks.
+- 2026-12-20 (owner): triage of S3.Ra, S3.Rb, S3.Rc and Claude's review of the same commits. Accepted as tasks S3.Fa to S3.Ff: S3.Ra-1, S3.Ra-2, S3.Ra-3, S3.Ra-4 (RUNBOOK wording only), S3.Ra-5, S3.Rb-1, S3.Rb-4, S3.Rc-1, S3.Rc-2, S3.Rc-3, and two from Claude's review: a 404 stops `pull_sec` for good, and network errors are not retried. No change: S3.Ra-6 (read the first real `sec.md` at S3.3; day 0 uses the header), S3.Ra-7 (day-0 lines appear after S5.4), S3.Rb-2 (no S1 member is known to have changed its option symbol in 2024 to 2026; `gaps.md` would show it), S3.Rb-3 (reused Tiingo symbols are owner work at S3.3, as decided 2026-12-19).
+- 2026-12-20 (owner, amendment under P§9, before any S2 outcome): B§4 F7.2 and B§5.17 release date. Abbreviated month names are read, spaces are collapsed before the 3,000-character window, and a date that follows "ended", "ending" or "as of" within 20 characters is skipped; `sec_document.exhibit_head` keeps the first 5,000 characters of the text. Reason: NVIDIA's EX-99.1 of 2024-02-21 is dated "Feb. 21, 2024" and names "the fourth quarter ended January 28, 2024"; the original rule read 2024-01-28, so P§6.3 would drop the event as late. P§6.3 itself is unchanged.
+- 2026-12-20 (owner, missing-data rule under P§9, before any S1 outcome): q is NULL when the ticker has no Tiingo row in (t − 365 days, t]; those bars are dropped and counted as `no_dividend_data`. Reason: S3.Rc-1, a missing Tiingo history gave q = 0 and IV 0.245 instead of 0.250. The B§5.7 formula is unchanged.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.

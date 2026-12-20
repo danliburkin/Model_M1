@@ -107,7 +107,7 @@ erDiagram
 | `option_bar` | contract, date | open, high, low, close, volume, vwap, trades | Alpaca `/v1beta1/options/bars`, `timeframe=1Day` |
 | `treasury_curve` | date | bill_3m (percent, as published) | Treasury daily par yield curve CSV, column `3 Mo` |
 | `sec_filing` | accession | cik, form, items, filing_date, report_date, acceptance_json (text as published), primary_document | SEC submissions JSON, forms `8-K` and `8-K/A` |
-| `sec_document` | accession | acceptance_header (`<ACCEPTANCE-DATETIME>` text), exhibit_type, release_date, parse_status | Full submission text file of each Item 2.02 filing |
+| `sec_document` | accession | acceptance_header (`<ACCEPTANCE-DATETIME>` text), exhibit_type, release_date, exhibit_head (first 5,000 characters of the exhibit text, spaces collapsed), parse_status | Full submission text file of each Item 2.02 filing in the F7.2 window |
 | `sec_fact` | cik, tag, unit, start_date, end_date, accession | value, fy, fp, form, filed | SEC companyfacts, tags in §5.20 |
 | `http_log` | — | called_at, source, url_without_key, status, n_items | every request |
 | `job_log` | — | job, args, started_at, finished_at, rows_written, status, note | every job run |
@@ -291,13 +291,14 @@ tests/test_<module>.py, tests/fixtures/
 - Store `3 Mo` per date.
 
 ### F7. SEC (header `User-Agent` from the owner's `.env`; at most 10 requests a second, paced at 0.15 s)
-1. **Filings.** `https://data.sec.gov/submissions/CIK##########.json` plus each file listed under `filings.files`. Keep forms `8-K` and `8-K/A`.
-2. **Documents.** For each filing whose `items` contains `2.02`, the full submission text file `https://www.sec.gov/Archives/edgar/data/{cik}/{accession without dashes}/{accession}.txt`:
+1. **Filings.** `https://data.sec.gov/submissions/CIK##########.json` plus each file listed under `filings.files`. Keep forms `8-K` and `8-K/A`. Only CIKs that `cik_map` maps to a member ticker on at least one membership day. A filing whose filing date or acceptance date is on or after the holdout is not stored.
+2. **Documents.** For each filing whose `items` contains `2.02`, filed from 2011-12-01 to 2026-04-30, whose CIK maps to a member ticker on a membership day within 7 calendar days of the filing date, the full submission text file `https://www.sec.gov/Archives/edgar/data/{cik}/{accession without dashes}/{accession}.txt`:
    - header `<ACCEPTANCE-DATETIME>`;
    - the first document whose `<TYPE>` starts with `EX-99`;
    - its text with tags removed;
-   - the first date written "Month D, YYYY" in the first 3,000 characters is the release date. If there is none, the status is `unreadable`.
-3. **Facts.** `https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`, tags in §5.20.
+   - with spaces collapsed, the first date written "Month D, YYYY" in the first 3,000 characters is the release date. The month may be in full or abbreviated (Jan., Feb., Mar., Apr., Jun., Jul., Aug., Sep., Sept., Oct., Nov., Dec., with or without the period). A date that follows "ended", "ending" or "as of" within 20 characters is skipped. If there is none, the status is `unreadable`. Amended 2026-12-20 under P§9, before any S2 outcome (reason in STATE.md);
+   - `exhibit_head` keeps the first 5,000 characters of that text, so the rule can be re-run without a new download.
+3. **Facts.** `https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`, tags in §5.20. Member CIKs only, as in F7.1. A 404 means the company has no XBRL facts: it is logged `ok` with note `404 no data`.
 
 ### F8. Export
 - Recreate `research.duckdb` from scratch:
@@ -371,7 +372,7 @@ H-V (§6.1), H-S1 (§6.2), E1 and E3 (§6.3), E2 (§6.4), then `holm` and `resul
     - Each is ranked by Σ VWAP × volume over the January 2025 sessions, ascending.
     - Take position ⌊n/2⌋, counting from 0.
 16. **Bar dates.** A bar's session date is the New York date of its timestamp.
-17. **Release date** as in F7.2.
+17. **Release date** as in F7.2, amended 2026-12-20 under P§9 before any S2 outcome.
 18. **Fiscal quarter match** as in F10.5.
 19. **Units.** Features are stored as decimals: 0.30 means 30%.
 20. **SEC tags.**
