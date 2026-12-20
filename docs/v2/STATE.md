@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. Review S3.Rd is written. STOP for S3.3: the owner runs the full downloads.
+- Stage: 3. Owner triage of S3.Rd done (2026-12-20). Next are S3.Fg, S3.Fh and S3.Fi and their review S3.Re, then STOP for S3.3.
 
 ## Last task
 - 2026-12-20: S3.Rd. Review of S3.Fa through S3.Ff. 1 A, 3 B. `checks sec` lists Item 2.02 filings that F7.2 does not fetch. Files: `docs/v2/reviews/S3.Rd.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 351 passed.
 
 ## Next
-- S3.3 [DAN]: read `docs/v2/reviews/S3.Rd.md`, then run the full downloads in RUNBOOK §6.3.
+- S3.Fg [AGENT]: missing documents in `checks sec` (S3.Rd-1).
 
 ## Test status
 - 2026-12-20: `python -m pytest -q` — 351 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -129,6 +129,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Fd: option gaps use the same missing-day rule as stocks: a name is listed when any expected session has no `option_bar` for that underlying. A session with no option trade still has no bar, so a quiet name can appear with a missing count. `checks gaps` and `checks sec` still read raw read-only; members are counted on membership days; QQQ and SPY are counted on every session of the same window. Empty `member_day` still raises. Resume of `pull_stocks` is still one `job_log` row per ticker, query, adjustment, start and end. Status `error` is tried again. A refetch deletes that segment, then inserts. An ok row is skipped only when `rows_written` is greater than 0. A 0-row segment still logs `ok`. A later successful retry adds a second row, and that row is enough to skip. A window that touches the holdout, or a start after the end, still raises before any request.
 - S3.Fe: `dividend_yield` still needs a positive raw VWAP. q is NULL when `tiingo_daily` has no row for that ticker in (t − 365 days, t], including when older Tiingo rows exist. A Tiingo row in the window with `div_cash` 0 or NULL still gives q = 0. `bar_skip` order is days, market (spot or bill), `no_dividend_data`, trades, vwap, strike, otm. A missing spot still wins over a NULL q. `surface_month.month` is `YYYY-MM`. Counts use bars whose date is in the run window. A rerun deletes months that overlap the window, then inserts. `checks coverage` sums those months per ticker and prints 0 when a ticker has no `surface_month` row. Names that are neither members nor QQQ or SPY stay out of that table.
 - S3.Ff: each calendar month is clipped to `--start` and `--end`. Coverage is rebuilt once after every month, because eligible looks at the previous 60 sessions and can cross a month boundary. `db.replace_rows` loads a DataFrame: date columns become datetime, text columns go through pandas StringDtype and then object with `None`, because dtype `str` is rejected and StringDtype stores a missing value as the text `<NA>`. Empty row lists write nothing. `surface_month` uses the same insert.
+- 2026-12-20 (owner): triage of S3.Rd. Accepted as tasks S3.Fg to S3.Fi: S3.Rd-1, S3.Rd-2 (the skip word may end up to 20 characters before the date), S3.Rd-3 (longest missing run per option name, RUNBOOK wording), S3.Rd-4 (whole-month surface windows), and one from Claude's review: network retries had no wait, so four tries could fail within a second of a Wi-Fi drop.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
