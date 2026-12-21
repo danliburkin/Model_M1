@@ -38,13 +38,10 @@ def test_last_copy_of_a_date_wins_and_a_blank_line_is_skipped() -> None:
     assert rows == [(date(2023, 3, 1), 4.90)]
 
 
-def test_a_date_on_or_after_the_holdout_is_kept() -> None:
-    text = "Date,3 Mo\n04/30/2026,4.20\n05/01/2026,4.21\n"
+def test_a_date_after_the_last_included_day_is_dropped() -> None:
+    text = "Date,3 Mo\n04/30/2026,4.20\n05/04/2026,4.21\n"
     rows = rate_rows.rows_from(text, 2026)
-    assert rows == [
-        (date(2026, 4, 30), 4.20),
-        (date(2026, 5, 1), 4.21),
-    ]
+    assert rows == [(date(2026, 4, 30), 4.20)]
 
 
 @pytest.mark.parametrize(

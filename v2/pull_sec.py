@@ -150,11 +150,11 @@ def _pull_document(con, get, headers, cik, accession, args, clock, sleep) -> int
             sleep,
         )
         parsed = sec_documents.parse_submission(text)
-        sec_store.write_document(con, accession, parsed)
+        count = sec_store.write_document(con, accession, parsed)
     except Exception as error:
         return _miss(con, args, started, clock, error)
-    sec_store.log(con, args, started, clock(), 1, "ok", None)
-    return 1
+    sec_store.log(con, args, started, clock(), count, "ok", None)
+    return count
 
 
 def _miss(con, args, started, clock, error) -> int:

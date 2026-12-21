@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import date
+
+from v2 import config
+
 JOB = "pull_sec"
 
 
@@ -48,8 +52,11 @@ def replace_facts(con, cik: int, rows: list[tuple]) -> int:
     return len(rows)
 
 
-def write_document(con, accession: str, parsed: tuple) -> None:
+def write_document(con, accession: str, parsed: tuple) -> int:
+    """Store the document, or 0 rows when its acceptance date is after the last included day."""
     header, exhibit, released, status, head = parsed
+    if _after_last_included(header):
+        return 0
     con.execute(
         """
         INSERT OR REPLACE INTO sec_document (
@@ -60,6 +67,24 @@ def write_document(con, accession: str, parsed: tuple) -> None:
         """,
         [accession, header, exhibit, released, head, status],
     )
+    return 1
+
+
+def _after_last_included(header) -> bool:
+    day = _header_day(header)
+    return day is not None and day > config.LAST_INCLUDED_DATE
+
+
+def _header_day(header) -> date | None:
+    if header is None:
+        return None
+    text = str(header).strip()
+    if len(text) < 8 or not text[:8].isdigit():
+        return None
+    try:
+        return date(int(text[0:4]), int(text[4:6]), int(text[6:8]))
+    except ValueError:
+        return None
 
 
 def done(con, args: str) -> bool:

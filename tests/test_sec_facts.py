@@ -52,6 +52,44 @@ def test_other_tags_and_holdout_filed_dates_are_left_out() -> None:
     ]
 
 
+def test_fact_filed_on_the_last_included_day_is_kept_and_2026_05_04_is_not() -> None:
+    payload = {
+        "facts": {
+            "us-gaap": {
+                "EarningsPerShareDiluted": {
+                    "units": {
+                        "USD/shares": [
+                            {
+                                "start": "2026-01-01",
+                                "end": "2026-03-28",
+                                "val": 1.4,
+                                "accn": "KEEP",
+                                "fy": 2026,
+                                "fp": "Q1",
+                                "form": "10-Q",
+                                "filed": "2026-04-30",
+                            },
+                            {
+                                "start": "2026-01-01",
+                                "end": "2026-03-28",
+                                "val": 1.5,
+                                "accn": "LATE",
+                                "fy": 2026,
+                                "fp": "Q1",
+                                "form": "10-Q",
+                                "filed": "2026-05-04",
+                            },
+                        ]
+                    }
+                }
+            }
+        }
+    }
+    rows = sec_facts.rows_from(payload, CIK)
+    assert [row[5] for row in rows] == ["KEEP"]
+    assert rows[0][10] == date(2026, 4, 30)
+
+
 def test_facts_url_pads_the_cik() -> None:
     assert sec_facts.facts_url(CIK) == (
         "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json"

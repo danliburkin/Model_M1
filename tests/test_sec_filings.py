@@ -49,6 +49,25 @@ def test_holdout_filing_date_is_not_kept() -> None:
     assert "0000320193-26-000099" not in [row[0] for row in filings]
 
 
+def test_filing_on_the_last_included_day_is_kept_and_2026_05_04_is_not() -> None:
+    payload = {
+        "accessionNumber": ["KEEP", "LATE-FILE", "LATE-ACCEPT"],
+        "form": ["8-K", "8-K", "8-K"],
+        "items": ["2.02", "2.02", "2.02"],
+        "filingDate": ["2026-04-30", "2026-05-04", "2026-04-30"],
+        "reportDate": ["2026-04-30", "2026-05-04", "2026-04-30"],
+        "acceptanceDateTime": [
+            "2026-04-30T16:00:00.000Z",
+            "2026-05-04T12:00:00.000Z",
+            "2026-05-04T00:30:00.000Z",
+        ],
+        "primaryDocument": ["a.htm", "b.htm", "c.htm"],
+    }
+    filings, _periodic = sec_filings.rows_from(payload, CIK)
+    assert [row[0] for row in filings] == ["KEEP"]
+    assert filings[0][4] == date(2026, 4, 30)
+
+
 def test_holdout_acceptance_date_is_not_kept() -> None:
     payload = {
         "accessionNumber": ["H-1", "H-2", "P-1"],

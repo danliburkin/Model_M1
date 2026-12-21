@@ -2,8 +2,7 @@
 
 One CSV per year, from TREASURY_URL. The 3 Mo column is stored as
 published, in percent. A year with an ok job_log row is not requested
-again. A date on or after 2026-05-01 stays in this raw table; the
-export copies only earlier rows.
+again. A date after 2026-04-30 is dropped before storing.
 """
 
 from __future__ import annotations

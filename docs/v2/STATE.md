@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. The S3.3 downloads run in the lab (started 2026-12-21 22:00). Meanwhile the builder builds S3.Fj to S3.Fp and review S3.Rf, then STOP for S3.3.
+- Stage: 3. The S3.3 downloads run in the lab (started 2026-12-21 22:00). Meanwhile the builder builds S3.Fk to S3.Fp and review S3.Rf, then STOP for S3.3.
 
 ## Last task
-- 2026-12-21: S3.Re. Review of S3.Fg, S3.Fh and S3.Fi against B§4 F7.2, F9, P§0, P§6.3 and RUNBOOK §6.3–6.4. No findings. Files: `docs/v2/reviews/S3.Re.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 356 passed.
+- 2026-12-21: S3.Fj. `pull_rates` drops Treasury rows after 2026-04-30. A document whose acceptance header is after that date is not stored. Filings and facts already dropped holdout dates; tests now cover 2026-04-30 stored and 2026-05-04 not stored. RUNBOOK §6.3 pulls 2023–2025 rates; 2026 waits for S3.4. Files: `v2/rate_rows.py`, `v2/pull_rates.py`, `v2/sec_store.py`, `v2/pull_sec.py`, `tests/test_rate_rows.py`, `tests/test_pull_rates.py`, `tests/test_sec_filings.py`, `tests/test_sec_facts.py`, `tests/test_pull_sec.py`, `docs/v2/RUNBOOK.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 361 passed.
 
 ## Next
-- S3.Fj [AGENT]: holdout in raw rates (owner message 2026-12-21, items 1 and 4).
+- S3.Fk [AGENT]: unit status and exit codes (B§10.2, B§10.4).
 
 ## Test status
-- 2026-12-21: `python -m pytest -q` — 356 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-21: `python -m pytest -q` — 361 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -85,7 +85,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - The CSV is read by the header names `Date` and `3 Mo`. Extra tenors are ignored. Quotes and a leading BOM are accepted. A date must be `MM/DD/YYYY` and must fall in the requested year. The last copy of a date wins. `bill_3m` stays the published percent; r = 2·ln(1 + y/200) is §5.6 and is not applied here. A blank, `N/A`, or any non-finite `3 Mo` raises `RuntimeError` (`format differs`). That is the F6 stop when the live file is not the Appendix A shape.
 - Resume is one `job_log` row per year, `args` `year=YYYY`. Status `ok` is skipped, including a header with no data rows. Status `error` is tried again. The parse runs before the delete, so a bad file leaves the stored year in place. The delete and the `INSERT OR REPLACE` are separate statements. If the insert fails, that year is empty until the next successful pull.
 - `--years` is required. A year outside 2023-2026, or a repeated year, raises before any request.
-- A date on or after 2026-05-01 in the 2026 CSV is stored in raw `treasury_curve`. Export (S2.3, §1.2) copies only rows before that date.
+- Superseded 2026-12-21 by S3.Fj. A date on or after 2026-05-01 in the 2026 CSV is stored in raw `treasury_curve`. Export (S2.3, §1.2) copies only rows before that date.
 - Export deletes `research.duckdb` and its `.wal`, then creates the file again. It prints `rows` and `last_date` per base table and does not write `job_log`. `http_log` and `job_log` are not copied.
 - A `session` `prev_date` or `next_date` on or after the holdout is stored as NULL, so 2026-04-30 remains. `ticker_alias` and `cik_map` with `valid_from` before the holdout are copied; a `valid_to` on or after it is cut to 2026-04-30; a blank `valid_to` stays NULL.
 - `option_bar` copies every bar before the holdout. `option_contract` is copied only when `kept` is true and a copied bar exists. `expiry` may be after 2026-04-30, so that table's printed last date can be the expiry.
@@ -137,6 +137,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-21 (owner): the M1 code review (`claude/CODE_REVIEW_M1_d960af4.md`) adds the B§10 review rules and the raw holdout rules. Claude's audit of v2 at `e38d1b8`: held: 10.1 (`datetime.now` only for log times; `--end` defaults to 2026-04-30), the 10.4 contract status `inactive`, 10.5 no `fillna`, 10.8 no DDL outside `v2/sql`, and the holdout cut in stocks, options, Tiingo, filings and facts. Gaps: rates store rows after 2026-04-30 in raw; no `empty` status and Tiingo exits 0 after an error (10.2, 10.4); no backoff, `Retry-After` or budget (10.3); `INSERT OR REPLACE` can write NULL over a value (10.5); no timing tests (10.6); `research/splits.py` uses a literal 5 (10.7); two tests set fake keys with `monkeypatch.setenv` (10.8). Tasks S3.Fj to S3.Fo and review S3.Rf.
 - 2026-12-21 (owner): S3.3 is split. S3.3 runs the downloads now, without the 2026 rates; S3.4 holds the 2026 rates pull, the alias and reused work, export and the commit. Reason: raw rates must not store holdout rows (B§0.4 rule 3), and S3.Fj, which fixes that, is built after the downloads. The other rule changes do not change the downloaded data: they change statuses, retries and tests.
 - 2026-12-21 (owner): the builder tasks S3.Fj to S3.Fp and review S3.Rf run in the workshop while the S3.3 downloads run in the lab at `efc2c2a`. The lab does not pull, commit or run anything else until the downloads end, so every job of the run uses the same code. S3.Fp added: export applies the raw schema before attaching raw read-only, because the export failed on the lab's raw database without `sec_document.exhibit_head`.
+- S3.Fj: `rate_rows` still parses a holdout date and its `3 Mo` cell, then drops the row, so a bad holdout cell still raises `format differs`. A 2026 pull can store 2026-04-30 and skip later dates. `write_document` stores nothing when the first 8 header digits are a date after `LAST_INCLUDED_DATE`; a missing or unreadable header is still stored. Filings already drop a filing date or acceptance date on or after the holdout; facts already drop a filed date on or after it. The S2.2 test that kept a holdout rate encoded the superseded rule and now expects the drop. Option expiry dates stay stored.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -147,7 +148,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - Protocol §2.4 names `docs/price_source_check.md` and says to save each response. The check file is `docs/v2/checks/prices.md` (BUILD F2, PLAN, RUNBOOK). Each request is listed as the URL without a key, the status and the row count (F2.5). The response body is not copied in.
 - RUNBOOK §6.1 says the price command writes three checks. F2 also lists the feed, so `prices.md` has four.
 - Protocol §2.4.3 requires CELG history up to its last session in 2019 and does not mention a later row. PLAN S1.7 PASSes when 2019-11-20 is present and lists later rows as stray.
-- F6 says store `3 Mo` per date and does not mention the holdout. Dates on or after 2026-05-01 are stored in raw `treasury_curve`. Protocol §0 keeps them out of tables used for fitting, scoring or inspection; BUILD §1.2 drops them at export.
+- Superseded 2026-12-21 by S3.Fj. F6 says store `3 Mo` per date and does not mention the holdout. Dates on or after 2026-05-01 are stored in raw `treasury_curve`. Protocol §0 keeps them out of tables used for fitting, scoring or inspection; BUILD §1.2 drops them at export.
 - BUILD §9.1 asks for a 3D surface. One kept smile has no second expiry, so that day is a 3D line with gaps outside the fit. Two or more kept smiles are a surface.
 - BUILD F3.5 stores one `job_log` row per (U, E) and a rerun skips ok pairs. PLAN S3.0a keys that row by the command start and end as well, so a February pilot row does not skip the full download.
 - BUILD §2 lists `checks.py` as `prices | membership | pilot-pick | pilot | gaps | sec | coverage | events`. PLAN S3.0 adds `cik-candidates`.
@@ -211,3 +212,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-21 S3.Fh: skip a date when ended/ending/as of ends within 20 characters and no other date lies in between; option gaps show the longest missing run. 354 passed.
 - 2026-12-21 S3.Fi: surface widens to whole calendar months; http waits 30 seconds before retrying a network error. 356 passed.
 - 2026-12-21 S3.Re: review of S3.Fg, S3.Fh and S3.Fi. 0 A, 0 B. 356 passed.
+- 2026-12-21 S3.Fj: rates and documents drop a row dated after 2026-04-30; 2026 rates move to S3.4. 361 passed.

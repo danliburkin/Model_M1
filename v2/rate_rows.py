@@ -16,7 +16,11 @@ from v2 import config
 
 
 def rows_from(text: str, year: int) -> list[tuple[date, float]]:
-    """(date, bill_3m percent) for one year. The last copy of a date wins."""
+    """(date, bill_3m percent) for one year. The last copy of a date wins.
+
+    A date after LAST_INCLUDED_DATE is parsed, then dropped, so a holdout
+    row never reaches treasury_curve.
+    """
     reader = _reader(text)
     _require_columns(_names(reader))
     kept = {}
@@ -25,7 +29,10 @@ def rows_from(text: str, year: int) -> list[tuple[date, float]]:
         if _blank(row):
             continue
         day = _day(row, year)
-        kept[day] = _bill(row, day)
+        bill = _bill(row, day)
+        if day > config.LAST_INCLUDED_DATE:
+            continue
+        kept[day] = bill
     return [(day, kept[day]) for day in sorted(kept)]
 
 

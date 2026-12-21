@@ -225,7 +225,7 @@ streamlit run app/gui.py          # opens the browser; Ctrl+C in the terminal st
 
 ```bash
 python -m v2.pull_stocks --universe s1 --start 2023-01-01 --end 2026-04-30
-python -m v2.pull_rates --years 2023 2024 2025 2026
+python -m v2.pull_rates --years 2023 2024 2025    # 2026 waits for S3.4
 python -m v2.pull_options --universe s1    # roughly 19,000 requests, about 2 hours at the set pace
 python -m v2.pull_tiingo --universe s2     # about 240 symbols, one request each; paced, several hours
 python -m v2.pull_sec filings              # member CIKs only; the job prints how many it will request
@@ -243,6 +243,12 @@ python -m v2.checks reused                 # member years with no 10-K, 10-Q, 20
 python -m v2.export
 git add docs/v2/checks data/ticker_alias.csv docs/v2/PLAN.md docs/v2/STATE.md
 git commit -m "S3.3 full downloads" && git push
+```
+
+### 6.3b Stage 3: 2026 rates, aliases and reused tickers (task S3.4)
+
+```bash
+python -m v2.pull_rates --years 2026    # rows after 2026-04-30 are dropped
 ```
 
 ### 6.4 Stage 4: the surface for all names (task S4.3)

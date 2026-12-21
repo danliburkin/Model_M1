@@ -169,6 +169,14 @@ def test_http_error_logs_the_year_and_writes_no_row() -> None:
     assert logged == ("year=2024", "error", 0)
 
 
+def test_holdout_rate_is_not_stored_and_the_last_included_day_is() -> None:
+    con = _con()
+    text = "Date,3 Mo\n04/30/2026,4.20\n05/04/2026,4.21\n"
+    written = _run(con, FakeGet([text]), [2026])
+    assert written == 1
+    assert _curve(con) == [(date(2026, 4, 30), 4.20)]
+
+
 def test_a_year_outside_the_window_or_a_repeat_raises_before_a_request() -> None:
     con = _con()
     fake = FakeGet([_fixture("treasury_2024.csv")])

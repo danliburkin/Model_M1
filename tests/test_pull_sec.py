@@ -393,6 +393,136 @@ def test_facts_404_writes_no_rows_and_the_job_goes_on() -> None:
     assert written == 4
 
 
+def _holdout_pages() -> dict:
+    pages = _pages()
+    pages[
+        "https://data.sec.gov/submissions/CIK0000320193.json"
+    ] = {
+        "filings": {
+            "recent": {
+                "accessionNumber": ["KEEP-F", "LATE-F"],
+                "filingDate": ["2026-04-30", "2026-05-04"],
+                "reportDate": ["2026-03-31", "2026-05-04"],
+                "acceptanceDateTime": [
+                    "2026-04-30T16:00:00.000Z",
+                    "2026-05-04T12:00:00.000Z",
+                ],
+                "form": ["8-K", "8-K"],
+                "items": ["2.02", "2.02"],
+                "primaryDocument": ["keep.htm", "late.htm"],
+            },
+            "files": [],
+        }
+    }
+    pages["https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json"] = {
+        "facts": {
+            "us-gaap": {
+                "EarningsPerShareDiluted": {
+                    "units": {
+                        "USD/shares": [
+                            {
+                                "start": "2026-01-01",
+                                "end": "2026-03-28",
+                                "val": 1.4,
+                                "accn": "KEEP-FACT",
+                                "fy": 2026,
+                                "fp": "Q1",
+                                "form": "10-Q",
+                                "filed": "2026-04-30",
+                            },
+                            {
+                                "start": "2026-01-01",
+                                "end": "2026-03-28",
+                                "val": 1.5,
+                                "accn": "LATE-FACT",
+                                "fy": 2026,
+                                "fp": "Q1",
+                                "form": "10-Q",
+                                "filed": "2026-05-04",
+                            },
+                        ]
+                    }
+                }
+            }
+        }
+    }
+    pages[
+        "https://www.sec.gov/Archives/edgar/data/320193/KEEPF/KEEP-F.txt"
+    ] = (
+        "<ACCEPTANCE-DATETIME>20260430160000\n"
+        "<DOCUMENT>\n<TYPE>EX-99.1\n<TEXT>\nApril 30, 2026\n</TEXT>\n</DOCUMENT>\n"
+    )
+    pages[
+        "https://www.sec.gov/Archives/edgar/data/320193/LATEF/LATE-F.txt"
+    ] = (
+        "<ACCEPTANCE-DATETIME>20260504120000\n"
+        "<DOCUMENT>\n<TYPE>EX-99.1\n<TEXT>\nMay 4, 2026\n</TEXT>\n</DOCUMENT>\n"
+    )
+    return pages
+
+
+def _holdout_con():
+    con = _con()
+    con.execute("INSERT INTO member_day (date, ticker) VALUES ('2026-04-30', 'AAPL')")
+    return con
+
+
+def test_holdout_filing_and_fact_are_not_stored() -> None:
+    con = _holdout_con()
+    pages = _holdout_pages()
+    _run(con, FakeGet(pages), "filings")
+    filings = con.execute(
+        "SELECT accession, filing_date FROM sec_filing ORDER BY accession"
+    ).fetchall()
+    assert filings == [("KEEP-F", date(2026, 4, 30))]
+    _run(con, FakeGet(pages), "facts")
+    facts = con.execute(
+        "SELECT accession, filed FROM sec_fact ORDER BY accession"
+    ).fetchall()
+    assert facts == [("KEEP-FACT", date(2026, 4, 30))]
+
+
+def test_holdout_document_is_not_stored_and_the_last_included_day_is() -> None:
+    con = _holdout_con()
+    pages = _holdout_pages()
+    con.executemany(
+        """
+        INSERT INTO sec_filing (
+            accession, cik, form, items, filing_date, report_date,
+            acceptance_json, primary_document
+        )
+        VALUES (?, ?, '8-K', '2.02', ?, ?, ?, 'x.htm')
+        """,
+        [
+            (
+                "KEEP-F",
+                CIK,
+                date(2026, 4, 30),
+                date(2026, 3, 31),
+                "2026-04-30T16:00:00.000Z",
+            ),
+            (
+                "LATE-F",
+                CIK,
+                date(2026, 4, 30),
+                date(2026, 3, 31),
+                "2026-04-30T16:00:00.000Z",
+            ),
+        ],
+    )
+    written = _run(con, FakeGet(pages), "documents")
+    rows = con.execute(
+        "SELECT accession, acceptance_header FROM sec_document ORDER BY accession"
+    ).fetchall()
+    assert rows == [("KEEP-F", "20260430160000")]
+    assert written == 1
+    late = con.execute(
+        "SELECT rows_written, status FROM job_log WHERE args = ?",
+        ["documents accession=LATE-F"],
+    ).fetchone()
+    assert late == (0, "ok")
+
+
 def test_document_404_writes_no_row_and_the_job_goes_on() -> None:
     con = _con()
     _run(con, FakeGet(_pages()), "filings")
