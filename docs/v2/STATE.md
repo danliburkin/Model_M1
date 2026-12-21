@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Fh is blocked. The new skip rule and the S3.Fc release-date tests cannot both hold. `.ralph/STOP` is waiting for the owner.
+- Stage: 3. The owner answered the S3.Fh stop (choice B, 2026-12-21). Next are S3.Fh, S3.Fi and S3.Re, then STOP for S3.3.
 
 ## Last task
 - 2026-12-20: S3.Fh not done. Implementing "ended", "ending" or "as of" ends no more than 20 characters before the date skips later dates that the S3.Fc tests still keep. Code was reverted. Files: `docs/v2/STATE.md`, `AGENTS.md`. Tests: 352 passed.
 
 ## Next
-- Owner: answer the S3.Fh question in Open problems, then remove `.ralph/STOP`.
+- S3.Fh [AGENT]: release-date skip (choice B) and option gaps (S3.Rd-2, S3.Rd-3).
 
 ## Test status
 - 2026-12-20: `python -m pytest -q` — 352 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -131,6 +131,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Ff: each calendar month is clipped to `--start` and `--end`. Coverage is rebuilt once after every month, because eligible looks at the previous 60 sessions and can cross a month boundary. `db.replace_rows` loads a DataFrame: date columns become datetime, text columns go through pandas StringDtype and then object with `None`, because dtype `str` is rejected and StringDtype stores a missing value as the text `<NA>`. Empty row lists write nothing. `surface_month` uses the same insert.
 - 2026-12-20 (owner): triage of S3.Rd. Accepted as tasks S3.Fg to S3.Fi: S3.Rd-1, S3.Rd-2 (the skip word may end up to 20 characters before the date), S3.Rd-3 (longest missing run per option name, RUNBOOK wording), S3.Rd-4 (whole-month surface windows), and one from Claude's review: network retries had no wait, so four tries could fail within a second of a Wi-Fi drop.
 - S3.Fg: `missing_documents` lists accessions from `sec_scope.document_filings` that have no `sec_document` row, sorted by accession. An empty `cik_map` raises, because `document_filings` requires the map. Acceptance comparison still covers every stored Item 2.02 document.
+- 2026-12-21 (owner): answer to the S3.Fh stop, choice B. A skip word applies only to the first date after it: a date is skipped when "ended", "ending" or "as of" ends no more than 20 characters before it and no other date lies in between. Choice A would also skip the real release date in "quarter ended December 30, 2023. February 1, 2024." The S3.Fc tests keep their expected dates. PLAN S3.Fh and B§4 F7.2 now say so; this completes the 2026-12-20 F7.2 amendment, still before any S2 outcome.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -152,6 +153,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - BUILD §1.2 does not list `surface_month`. PLAN S3.Fe stores monthly filter drops and `dividend_in_window` counts there.
 
 ## Open problems and questions for the owner
+- 2026-12-21: the S3.Fh question is answered (choice B); see Decisions.
 - S3.Fh / S3.Rd-2. PLAN says a date is skipped when "ended", "ending" or "as of" ends no more than 20 characters before it. BUILD F7.2 says a date that follows those words within 20 characters is skipped. The S3.Fc tests still require: `quarter ended December 30, 2023. February 1, 2024.` → 2024-02-01, and `as of March 1, 2024. quarter ending April 2, 2024. May 3, 2024.` → 2024-05-03. Counted on the collapsed text: February 1 starts 20 characters after `ended` ends; May 3 starts 16 characters after `ending` ends. The literal S3.Fh rule therefore skips those later dates and the S3.Fc tests fail. The S3.Fh test (`ended` + 15 dots + ` January 28, 2024. February 1, 2024.`) still works, because February is 34 characters after `ended`. Question: skip every date whose nearest preceding skip word ends within 20 characters, and replace the two S3.Fc expectations; or skip only a date with no other date between it and that skip word, so the S3.Fc later dates stay? Do not implement S3.Fh until that is written here.
 
 ## Stage summaries

@@ -296,7 +296,7 @@ tests/test_<module>.py, tests/fixtures/
    - header `<ACCEPTANCE-DATETIME>`;
    - the first document whose `<TYPE>` starts with `EX-99`;
    - its text with tags removed;
-   - with spaces collapsed, the first date written "Month D, YYYY" in the first 3,000 characters is the release date. The month may be in full or abbreviated (Jan., Feb., Mar., Apr., Jun., Jul., Aug., Sep., Sept., Oct., Nov., Dec., with or without the period). A date that follows "ended", "ending" or "as of" within 20 characters is skipped. If there is none, the status is `unreadable`. Amended 2026-12-20 under P§9, before any S2 outcome (reason in STATE.md);
+   - with spaces collapsed, the first date written "Month D, YYYY" in the first 3,000 characters is the release date. The month may be in full or abbreviated (Jan., Feb., Mar., Apr., Jun., Jul., Aug., Sep., Sept., Oct., Nov., Dec., with or without the period). A date that follows "ended", "ending" or "as of" within 20 characters, with no other date in between, is skipped. If there is none, the status is `unreadable`. Amended 2026-12-20 under P§9, before any S2 outcome (reason in STATE.md);
    - `exhibit_head` keeps the first 5,000 characters of that text, so the rule can be re-run without a new download.
 3. **Facts.** `https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`, tags in §5.20. Member CIKs only, as in F7.1. A 404 means the company has no XBRL facts: it is logged `ok` with note `404 no data`.
 
