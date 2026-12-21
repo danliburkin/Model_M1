@@ -303,11 +303,14 @@ CIK_ORIGINS = ("sec_tickers", "manual")
 # BUILD F5 and F7. Seconds between requests.
 TIINGO_PACE_S = 75
 SEC_PACE_S = 0.15
-# PLAN S0.5. No wait is stated for a 5xx response, so none is stored here.
+# PLAN S3.Fl. Tries and total retry wait. BUILD §10.3 names the budget, not the numbers.
 HTTP_MAX_TRIES = 4
-HTTP_WAIT_429_S = 60
-# PLAN S3.Fi. Wait before retrying a timeout or a dropped connection.
-HTTP_WAIT_NETWORK_S = 30
+# First retry wait. Later waits double until the cap. 30 s is the S3.Fi network wait.
+HTTP_BACKOFF_BASE_S = 30
+# Longest backoff wait. 60 s is the old 429 wait.
+HTTP_BACKOFF_CAP_S = 60
+# Sum of retry waits for one call. Three waits at the cap still fit.
+HTTP_RETRY_WAIT_S = 180
 # BUILD states no timeout. A request should not wait forever.
 HTTP_TIMEOUT_S = 60
 # A logged URL drops any query name containing one of these words.
@@ -332,7 +335,7 @@ CIK_NEAR_LIMIT = 5
 # Empty-name and malformed lookup lines may be at most this share of non-blank lines.
 CIK_LOOKUP_MAX_SKIP_SHARE = 0.01
 TREASURY_URL = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}"
-# F6 states no wait. A 429 still waits HTTP_WAIT_429_S inside http.py.
+# F6 states no wait. A 429 still waits inside http.py (backoff or Retry-After).
 TREASURY_PACE_S = 0
 TREASURY_SOURCE = "treasury"
 # Appendix A. The other tenors move, so the pull reads these names.

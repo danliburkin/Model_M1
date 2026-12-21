@@ -23,10 +23,11 @@ class Clock:
 
 
 class Response:
-    def __init__(self, status: int, payload) -> None:
+    def __init__(self, status: int, payload, headers=None) -> None:
         self.status_code = status
         self.payload = payload
         self.text = payload if isinstance(payload, str) else ""
+        self.headers = {} if headers is None else headers
 
     def json(self):
         if not isinstance(self.payload, (dict, list)):
@@ -125,7 +126,7 @@ def test_pacing_is_per_source() -> None:
     assert fake.calls[2]["at"] - fake.calls[1]["at"] == timedelta(seconds=0.15)
 
 
-def test_retry_on_429_waits_60_seconds() -> None:
+def test_retry_on_429_waits_the_backoff_base() -> None:
     clock = Clock()
     con = _schema()
     fake = FakeGet(
@@ -145,8 +146,10 @@ def test_retry_on_429_waits_60_seconds() -> None:
     )
     assert body == [{"date": "2024-06-10"}]
     assert len(fake.calls) == 2
-    assert clock.slept == [60]
-    assert fake.calls[1]["at"] - fake.calls[0]["at"] == timedelta(seconds=60)
+    assert clock.slept == [config.HTTP_BACKOFF_BASE_S]
+    assert fake.calls[1]["at"] - fake.calls[0]["at"] == timedelta(
+        seconds=config.HTTP_BACKOFF_BASE_S
+    )
     assert [row[3] for row in _rows(con)] == [429, 200]
 
 
@@ -165,11 +168,65 @@ def test_retry_on_429_still_respects_a_longer_pace() -> None:
         clock.sleep,
         clock,
     )
-    assert clock.slept == [60, 15]
+    assert clock.slept == [config.HTTP_BACKOFF_BASE_S, 75 - config.HTTP_BACKOFF_BASE_S]
     assert fake.calls[1]["at"] - fake.calls[0]["at"] == timedelta(seconds=75)
 
 
-def test_retry_on_5xx_has_no_extra_wait() -> None:
+def test_retry_after_7_waits_7_seconds() -> None:
+    clock = Clock()
+    con = _schema()
+    fake = FakeGet(
+        clock,
+        [
+            Response(429, {"message": "slow"}, {"Retry-After": "7"}),
+            Response(200, [{"date": "2024-06-10"}]),
+        ],
+    )
+    body = http.get_json(
+        "https://api.example.com/prices",
+        None,
+        None,
+        "tiingo",
+        0,
+        con,
+        fake,
+        clock.sleep,
+        clock,
+    )
+    assert body == [{"date": "2024-06-10"}]
+    assert len(fake.calls) == 2
+    assert clock.slept == [7]
+    assert fake.calls[1]["at"] - fake.calls[0]["at"] == timedelta(seconds=7)
+    assert [row[3] for row in _rows(con)] == [429, 200]
+
+
+def test_503_then_503_then_200_grows_the_wait() -> None:
+    clock = Clock()
+    con = _schema()
+    fake = FakeGet(
+        clock,
+        [Response(503, "down"), Response(503, "down"), Response(200, {"ok": True})],
+    )
+    body = http.get_json(
+        "https://api.example.com/prices",
+        None,
+        None,
+        "alpaca",
+        0,
+        con,
+        fake,
+        clock.sleep,
+        clock,
+    )
+    assert body == {"ok": True}
+    assert len(fake.calls) == 3
+    assert clock.slept == [config.HTTP_BACKOFF_BASE_S, config.HTTP_BACKOFF_CAP_S]
+    assert clock.slept[1] > clock.slept[0]
+    assert [row[3] for row in _rows(con)] == [503, 503, 200]
+    assert _rows(con)[0][4] is None
+
+
+def test_retry_on_5xx_still_respects_pace() -> None:
     clock = Clock()
     con = _schema()
     fake = FakeGet(clock, [Response(503, "down"), Response(200, {"ok": True})])
@@ -186,7 +243,7 @@ def test_retry_on_5xx_has_no_extra_wait() -> None:
     )
     assert body == {"ok": True}
     assert len(fake.calls) == 2
-    assert clock.slept == [75]
+    assert clock.slept == [config.HTTP_BACKOFF_BASE_S, 75 - config.HTTP_BACKOFF_BASE_S]
     assert [row[3] for row in _rows(con)] == [503, 200]
     assert _rows(con)[0][4] is None
 
@@ -204,10 +261,36 @@ def test_stops_after_four_tries() -> None:
         assert len(fake.calls) == 4
         assert "KEYVALUE9999" not in str(caught.value)
         assert [row[3] for row in _rows(con)] == [status, status, status, status]
-        if status == 429:
-            assert clock.slept == [60, 60, 60]
-        else:
-            assert clock.slept == []
+        assert clock.slept == [
+            config.HTTP_BACKOFF_BASE_S,
+            config.HTTP_BACKOFF_CAP_S,
+            config.HTTP_BACKOFF_CAP_S,
+        ]
+
+
+def test_spent_wait_budget_raises() -> None:
+    clock = Clock()
+    con = _schema()
+    too_long = str(int(config.HTTP_RETRY_WAIT_S) + 1)
+    fake = FakeGet(
+        clock,
+        [Response(503, "down", {"Retry-After": too_long}), Response(200, {"ok": True})],
+    )
+    with pytest.raises(RuntimeError, match="retry budget spent"):
+        http.get_json(
+            "https://api.example.com/prices",
+            None,
+            None,
+            "alpaca",
+            0,
+            con,
+            fake,
+            clock.sleep,
+            clock,
+        )
+    assert len(fake.calls) == 1
+    assert clock.slept == []
+    assert [row[3] for row in _rows(con)] == [503]
 
 
 def test_client_error_is_not_retried() -> None:
@@ -265,7 +348,7 @@ def test_connection_error_is_retried_like_a_5xx() -> None:
     )
     assert body == [{"date": "2024-06-10"}]
     assert len(fake.calls) == 2
-    assert clock.slept == [30]
+    assert clock.slept == [config.HTTP_BACKOFF_BASE_S]
     logged = _rows(con)
     assert [row[3] for row in logged] == [None, 200]
     assert logged[0][4] is None
@@ -291,7 +374,7 @@ def test_timeout_is_retried_and_still_respects_pace() -> None:
     )
     assert body == {"ok": True}
     assert len(fake.calls) == 2
-    assert clock.slept == [30, 45]
+    assert clock.slept == [config.HTTP_BACKOFF_BASE_S, 75 - config.HTTP_BACKOFF_BASE_S]
 
 
 def test_connection_error_stops_after_four_tries() -> None:
@@ -307,10 +390,14 @@ def test_connection_error_stops_after_four_tries() -> None:
     logged = _rows(con)
     assert len(logged) == 4
     assert [row[3] for row in logged] == [None, None, None, None]
-    assert clock.slept == [30, 30, 30]
+    assert clock.slept == [
+        config.HTTP_BACKOFF_BASE_S,
+        config.HTTP_BACKOFF_CAP_S,
+        config.HTTP_BACKOFF_CAP_S,
+    ]
 
 
-def test_network_error_then_200_waits_30_seconds() -> None:
+def test_network_error_then_200_waits_the_backoff_base() -> None:
     clock = Clock()
     con = _schema()
     fake = FlakyGet(
@@ -330,7 +417,7 @@ def test_network_error_then_200_waits_30_seconds() -> None:
     )
     assert body == [{"date": "2024-06-10"}]
     assert len(fake.calls) == 2
-    assert clock.slept == [30]
+    assert clock.slept == [config.HTTP_BACKOFF_BASE_S]
     assert [row[3] for row in _rows(con)] == [None, 200]
 
 
