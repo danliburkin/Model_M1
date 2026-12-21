@@ -3,8 +3,8 @@
 Up to 100 symbols share a request. The next page sends page_token set to
 the previous next_page_token. adjustment=raw and adjustment=all are
 separate requests. The stored ticker is the member symbol; ticker_alias
-source alpaca supplies the query symbol. A segment with an ok job_log
-row that wrote at least one bar is not requested again.
+source alpaca supplies the query symbol. A segment whose latest job_log
+row is ok with bars is not requested again. Empty and error units are.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import alias_rows, config, db, stock_batch, stock_plan, stock_rows
+from v2 import alias_rows, config, db, job_units, stock_batch, stock_plan, stock_rows
 
 
 def _utc_now() -> datetime:
@@ -64,8 +64,13 @@ def run(
     size = config.BAR_BATCH if batch_size is None else batch_size
     headers = _headers(key, secret)
     total = 0
+    failed = 0
     for batch in stock_rows.batches(pending, size):
-        total += stock_batch.pull_batch(con, get, headers, batch, clock, sleep)
+        try:
+            total += stock_batch.pull_batch(con, get, headers, batch, clock, sleep)
+        except RuntimeError:
+            failed += 1
+    job_units.finish(failed, stock_plan.JOB)
     return total
 
 
@@ -102,15 +107,7 @@ def _pending(con, items: list[tuple]) -> list[tuple]:
 
 
 def _done(con, item: tuple) -> bool:
-    found = con.execute(
-        """
-        SELECT 1 FROM job_log
-        WHERE job = ? AND status = 'ok' AND args = ? AND rows_written > 0
-        LIMIT 1
-        """,
-        [stock_plan.JOB, stock_plan.segment_args(item)],
-    ).fetchone()
-    return found is not None
+    return job_units.done(con, stock_plan.JOB, stock_plan.segment_args(item))
 
 
 def main() -> None:

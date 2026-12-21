@@ -1,8 +1,8 @@
 """Pull SEC filings, Item 2.02 documents, and company facts.
 
 filings and facts request member CIKs only. documents fetches Item 2.02
-filings in the F7.2 window. A CIK or accession with an ok job_log row
-is skipped. Each job prints how many it will request.
+filings in the F7.2 window. A CIK or accession whose latest job_log row
+is ok with rows is skipped. Each job prints how many it will request.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import config, db, http, sec_documents, sec_facts, sec_filings, sec_scope, sec_store
+from v2 import config, db, http, job_units, sec_documents, sec_facts, sec_filings, sec_scope, sec_store
 
 PARTS = ("filings", "documents", "facts")
 
@@ -69,8 +69,13 @@ def _filings(con, get, headers, clock, sleep) -> int:
     pending = _pending_ciks(con, "filings")
     print(f"filings ciks={len(pending)}")
     total = 0
+    failed = 0
     for cik in pending:
-        total += _pull_filings(con, get, headers, cik, f"filings cik={cik}", clock, sleep)
+        try:
+            total += _pull_filings(con, get, headers, cik, f"filings cik={cik}", clock, sleep)
+        except RuntimeError:
+            failed += 1
+    job_units.finish(failed, sec_store.JOB)
     return total
 
 
@@ -78,8 +83,13 @@ def _facts(con, get, headers, clock, sleep) -> int:
     pending = _pending_ciks(con, "facts")
     print(f"facts ciks={len(pending)}")
     total = 0
+    failed = 0
     for cik in pending:
-        total += _pull_facts(con, get, headers, cik, f"facts cik={cik}", clock, sleep)
+        try:
+            total += _pull_facts(con, get, headers, cik, f"facts cik={cik}", clock, sleep)
+        except RuntimeError:
+            failed += 1
+    job_units.finish(failed, sec_store.JOB)
     return total
 
 
@@ -91,8 +101,13 @@ def _documents(con, get, headers, clock, sleep) -> int:
             pending.append((cik, accession, args))
     print(f"documents={len(pending)}")
     total = 0
+    failed = 0
     for cik, accession, args in pending:
-        total += _pull_document(con, get, headers, cik, accession, args, clock, sleep)
+        try:
+            total += _pull_document(con, get, headers, cik, accession, args, clock, sleep)
+        except RuntimeError:
+            failed += 1
+    job_units.finish(failed, sec_store.JOB)
     return total
 
 
@@ -121,7 +136,7 @@ def _pull_filings(con, get, headers, cik, args, clock, sleep) -> int:
         count = sec_store.replace_filings(con, cik, filings, periodic)
     except Exception as error:
         return _miss(con, args, started, clock, error)
-    sec_store.log(con, args, started, clock(), count, "ok", None)
+    sec_store.log(con, args, started, clock(), count, job_units.row_status(count), None)
     return count
 
 
@@ -134,7 +149,7 @@ def _pull_facts(con, get, headers, cik, args, clock, sleep) -> int:
         count = sec_store.replace_facts(con, cik, sec_facts.rows_from(payload, cik))
     except Exception as error:
         return _miss(con, args, started, clock, error)
-    sec_store.log(con, args, started, clock(), count, "ok", None)
+    sec_store.log(con, args, started, clock(), count, job_units.row_status(count), None)
     return count
 
 
@@ -153,16 +168,16 @@ def _pull_document(con, get, headers, cik, accession, args, clock, sleep) -> int
         count = sec_store.write_document(con, accession, parsed)
     except Exception as error:
         return _miss(con, args, started, clock, error)
-    sec_store.log(con, args, started, clock(), count, "ok", None)
+    sec_store.log(con, args, started, clock(), count, job_units.row_status(count), None)
     return count
 
 
 def _miss(con, args, started, clock, error) -> int:
-    """A 404 is done with no rows. Any other error is logged and raised."""
+    """A 404 is empty with no rows. Any other error is logged and raised."""
     if http.is_not_found(error):
-        sec_store.log(con, args, started, clock(), 0, "ok", config.SEC_404_NOTE)
+        sec_store.log(con, args, started, clock(), 0, config.JOB_EMPTY, config.SEC_404_NOTE)
         return 0
-    sec_store.log(con, args, started, clock(), 0, "error", str(error))
+    sec_store.log(con, args, started, clock(), 0, config.JOB_ERROR, str(error))
     raise error
 
 

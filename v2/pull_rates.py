@@ -1,8 +1,8 @@
 """Pull Treasury par yields into treasury_curve.
 
 One CSV per year, from TREASURY_URL. The 3 Mo column is stored as
-published, in percent. A year with an ok job_log row is not requested
-again. A date after 2026-04-30 is dropped before storing.
+published, in percent. A year whose latest job_log row is ok with rows
+is not requested again. A date after 2026-04-30 is dropped before storing.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from datetime import date, datetime, timezone
 
 import requests
 
-from v2 import config, db, http, rate_rows
+from v2 import config, db, http, job_units, rate_rows
 
 JOB = "pull_rates"
 
@@ -35,10 +35,15 @@ def run(con, get, years: list[int], clock=_utc_now, sleep=time.sleep) -> int:
     db.run_sql_file(con, config.RAW_SCHEMA)
     _check_years(years)
     total = 0
+    failed = 0
     for year in years:
         if _done(con, year):
             continue
-        total += _pull_year(con, get, year, clock, sleep)
+        try:
+            total += _pull_year(con, get, year, clock, sleep)
+        except RuntimeError:
+            failed += 1
+    job_units.finish(failed, JOB)
     return total
 
 
@@ -72,15 +77,7 @@ def _check_years(years: list[int]) -> None:
 
 
 def _done(con, year: int) -> bool:
-    found = con.execute(
-        """
-        SELECT 1 FROM job_log
-        WHERE job = ? AND status = 'ok' AND args = ?
-        LIMIT 1
-        """,
-        [JOB, _args(year)],
-    ).fetchone()
-    return found is not None
+    return job_units.done(con, JOB, _args(year))
 
 
 def _pull_year(con, get, year: int, clock, sleep) -> int:
@@ -90,9 +87,9 @@ def _pull_year(con, get, year: int, clock, sleep) -> int:
         rows = rate_rows.rows_from(text, year)
         count = _replace_year(con, year, rows)
     except Exception as error:
-        _log(con, year, started, clock(), 0, "error", str(error))
+        _log(con, year, started, clock(), 0, config.JOB_ERROR, str(error))
         raise
-    _log(con, year, started, clock(), count, "ok", None)
+    _log(con, year, started, clock(), count, job_units.row_status(count), None)
     return count
 
 
@@ -135,15 +132,7 @@ def _args(year: int) -> str:
 
 
 def _log(con, year: int, started, finished, rows_written: int, status: str, note) -> None:
-    con.execute(
-        """
-        INSERT INTO job_log (
-            job, args, started_at, finished_at, rows_written, status, note
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        [JOB, _args(year), started, finished, rows_written, status, note],
-    )
+    job_units.log(con, JOB, _args(year), started, finished, rows_written, status, note)
 
 
 def main() -> None:

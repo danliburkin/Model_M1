@@ -169,14 +169,25 @@ def test_member_cik_with_404_is_listed() -> None:
             job, args, started_at, finished_at, rows_written, status, note
         )
         VALUES
-            ('pull_sec', 'facts cik=1', '2024-02-01', '2024-02-01', 0, 'ok', '404 no data'),
-            ('pull_sec', 'facts cik=9', '2024-02-01', '2024-02-01', 0, 'ok', '404 no data')
+            ('pull_sec', 'facts cik=1', '2024-02-01', '2024-02-01', 0, 'empty', '404 no data'),
+            ('pull_sec', 'facts cik=9', '2024-02-01', '2024-02-01', 0, 'empty', '404 no data')
         """
     )
     text = sec_report.sec_text(con)
     section = text.split("## 404 no data")[1]
     assert "- 1" in section
     assert "- 9" not in section
+    con.execute("DELETE FROM job_log")
+    con.execute(
+        """
+        INSERT INTO job_log (
+            job, args, started_at, finished_at, rows_written, status, note
+        )
+        VALUES ('pull_sec', 'facts cik=1', '2024-02-01', '2024-02-01', 0, 'ok', '404 no data')
+        """
+    )
+    older = sec_report.sec_text(con).split("## 404 no data")[1]
+    assert "- 1" in older
     con.close()
 
 

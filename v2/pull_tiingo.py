@@ -2,7 +2,8 @@
 
 One request covers 2011-01-01 through 2026-04-30. A tiingo alias
 splits that window into one request per query symbol. Requests wait
-TIINGO_PACE_S. A segment with an ok job_log row is not requested again.
+TIINGO_PACE_S. A segment whose latest job_log row is ok with rows is
+not requested again. Empty and error units are.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import alias_rows, config, db, tiingo_plan, tiingo_store
+from v2 import alias_rows, config, db, job_units, tiingo_plan, tiingo_store
 
 
 def _utc_now() -> datetime:
@@ -54,13 +55,18 @@ def run(
     pending = _pending(con, tiingo_plan.work_items(loaded, symbols))
     headers = _headers(key)
     total = 0
+    failed = 0
     missing = []
     for item in pending:
-        total += tiingo_store.pull_one(con, get, headers, item, clock, sleep)
+        try:
+            total += tiingo_store.pull_one(con, get, headers, item, clock, sleep)
+        except RuntimeError:
+            failed += 1
         if _not_found(con, item):
             missing.append(item[0])
     for ticker in sorted(set(missing)):
         print(ticker)
+    job_units.finish(failed, tiingo_plan.JOB)
     return total
 
 
@@ -101,19 +107,15 @@ def _not_found(con, item: tuple) -> bool:
         """,
         [tiingo_plan.JOB, tiingo_plan.segment_args(item)],
     ).fetchone()
-    return row is not None and row[0] == "error" and row[1] == config.TIINGO_404_NOTE
+    return (
+        row is not None
+        and row[0] == config.JOB_EMPTY
+        and row[1] == config.TIINGO_404_NOTE
+    )
 
 
 def _done(con, item: tuple) -> bool:
-    found = con.execute(
-        """
-        SELECT 1 FROM job_log
-        WHERE job = ? AND status = 'ok' AND args = ?
-        LIMIT 1
-        """,
-        [tiingo_plan.JOB, tiingo_plan.segment_args(item)],
-    ).fetchone()
-    return found is not None
+    return job_units.done(con, tiingo_plan.JOB, tiingo_plan.segment_args(item))
 
 
 def main() -> None:

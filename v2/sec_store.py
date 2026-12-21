@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from v2 import config
+from v2 import config, job_units
 
 JOB = "pull_sec"
 
@@ -88,24 +88,8 @@ def _header_day(header) -> date | None:
 
 
 def done(con, args: str) -> bool:
-    found = con.execute(
-        """
-        SELECT 1 FROM job_log
-        WHERE job = ? AND status = 'ok' AND args = ?
-        LIMIT 1
-        """,
-        [JOB, args],
-    ).fetchone()
-    return found is not None
+    return job_units.done(con, JOB, args)
 
 
 def log(con, args, started, finished, rows_written, status, note) -> None:
-    con.execute(
-        """
-        INSERT INTO job_log (
-            job, args, started_at, finished_at, rows_written, status, note
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        [JOB, args, started, finished, rows_written, status, note],
-    )
+    job_units.log(con, JOB, args, started, finished, rows_written, status, note)

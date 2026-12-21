@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from v2 import config, http, tiingo_plan, tiingo_rows
+from v2 import config, http, job_units, tiingo_plan, tiingo_rows
 
 
 def pull_one(con, get, headers: dict, item: tuple, clock, sleep) -> int:
@@ -17,13 +17,14 @@ def pull_one(con, get, headers: dict, item: tuple, clock, sleep) -> int:
     except Exception as error:
         missing = http.is_not_found(error)
         note = config.TIINGO_404_NOTE if missing else str(error)
+        status = config.JOB_EMPTY if missing else config.JOB_ERROR
         _log(
             con,
             tiingo_plan.segment_args(item),
             started,
             clock(),
             0,
-            "error",
+            status,
             note,
         )
         if missing:
@@ -58,7 +59,8 @@ def _params(item: tuple) -> dict:
 
 def _store(con, item: tuple, bars: list[tuple], started, clock) -> int:
     count = replace_segment(con, item, bars)
-    _log(con, tiingo_plan.segment_args(item), started, clock(), count, "ok", None)
+    status = job_units.row_status(count)
+    _log(con, tiingo_plan.segment_args(item), started, clock(), count, status, None)
     return count
 
 
@@ -89,12 +91,4 @@ def replace_segment(con, item: tuple, bars: list[tuple]) -> int:
 
 
 def _log(con, args: str, started, finished, rows_written: int, status: str, note) -> None:
-    con.execute(
-        """
-        INSERT INTO job_log (
-            job, args, started_at, finished_at, rows_written, status, note
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        [tiingo_plan.JOB, args, started, finished, rows_written, status, note],
-    )
+    job_units.log(con, tiingo_plan.JOB, args, started, finished, rows_written, status, note)

@@ -363,9 +363,11 @@ def test_filings_404_writes_no_rows_and_the_job_goes_on() -> None:
         "SELECT status, note, rows_written FROM job_log WHERE args = ?",
         [f"filings cik={CIK}"],
     ).fetchone()
-    assert (status, note, rows) == ("ok", "404 no data", 0)
+    assert (status, note, rows) == ("empty", "404 no data", 0)
     assert written > 0
-    assert _run(con, Boom(), "filings") == 0
+    again = StatusGet(pages, {gone})
+    assert _run(con, again, "filings") == 0
+    assert gone in [call["url"] for call in again.calls]
 
 
 def test_facts_404_writes_no_rows_and_the_job_goes_on() -> None:
@@ -389,7 +391,7 @@ def test_facts_404_writes_no_rows_and_the_job_goes_on() -> None:
         "SELECT status, note FROM job_log WHERE args = ?",
         [f"facts cik={CIK}"],
     ).fetchone()
-    assert (status, note) == ("ok", "404 no data")
+    assert (status, note) == ("empty", "404 no data")
     assert written == 4
 
 
@@ -520,7 +522,34 @@ def test_holdout_document_is_not_stored_and_the_last_included_day_is() -> None:
         "SELECT rows_written, status FROM job_log WHERE args = ?",
         ["documents accession=LATE-F"],
     ).fetchone()
-    assert late == (0, "ok")
+    assert late == (0, "empty")
+
+
+def test_a_500_logs_error_and_the_job_tries_the_next_cik() -> None:
+    con = _con()
+    _two_members(con)
+
+    class ErrorGet:
+        def __init__(self) -> None:
+            self.calls = []
+
+        def __call__(self, url, params=None, headers=None, timeout=None):
+            self.calls.append(url)
+            return Response({"message": "down"}, status_code=500)
+
+    bad = ErrorGet()
+    with pytest.raises(RuntimeError, match="units failed"):
+        _run(con, bad, "facts")
+    urls = bad.calls
+    assert any("CIK0000320193" in url for url in urls)
+    assert any("CIK0000789019" in url for url in urls)
+    logged = con.execute(
+        "SELECT args, status FROM job_log ORDER BY args"
+    ).fetchall()
+    assert logged == [
+        ("facts cik=320193", "error"),
+        ("facts cik=789019", "error"),
+    ]
 
 
 def test_document_404_writes_no_row_and_the_job_goes_on() -> None:
@@ -544,5 +573,5 @@ def test_document_404_writes_no_row_and_the_job_goes_on() -> None:
         "SELECT status, note, rows_written FROM job_log WHERE args = ?",
         ["documents accession=0000320193-15-000001"],
     ).fetchone()
-    assert (status, note, rows) == ("ok", "404 no data", 0)
+    assert (status, note, rows) == ("empty", "404 no data", 0)
     assert written == 1

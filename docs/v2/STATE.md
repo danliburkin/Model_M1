@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. The S3.3 downloads run in the lab (started 2026-12-21 22:00). Meanwhile the builder builds S3.Fk to S3.Fp and review S3.Rf, then STOP for S3.3.
+- Stage: 3. The S3.3 downloads run in the lab (started 2026-12-21 22:00). Meanwhile the builder builds S3.Fl to S3.Fp and review S3.Rf, then STOP for S3.3.
 
 ## Last task
-- 2026-12-21: S3.Fj. `pull_rates` drops Treasury rows after 2026-04-30. A document whose acceptance header is after that date is not stored. Filings and facts already dropped holdout dates; tests now cover 2026-04-30 stored and 2026-05-04 not stored. RUNBOOK §6.3 pulls 2023–2025 rates; 2026 waits for S3.4. Files: `v2/rate_rows.py`, `v2/pull_rates.py`, `v2/sec_store.py`, `v2/pull_sec.py`, `tests/test_rate_rows.py`, `tests/test_pull_rates.py`, `tests/test_sec_filings.py`, `tests/test_sec_facts.py`, `tests/test_pull_sec.py`, `docs/v2/RUNBOOK.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 361 passed.
+- 2026-12-21: S3.Fk. Download jobs log `ok`, `empty` or `error` per unit. A 200 with zero rows and a 404 with note `404 no data` are `empty` and are requested again. A job tries the other units after an error, then raises. `checks gaps` lists empty and error units. Files: `v2/job_units.py`, `v2/gap_units.py`, `v2/sql/gap_units.sql`, `v2/sql/sec_404_ciks.sql`, `v2/config.py`, `v2/pull_stocks.py`, `v2/stock_batch.py`, `v2/pull_tiingo.py`, `v2/tiingo_store.py`, `v2/pull_rates.py`, `v2/pull_options.py`, `v2/option_batch.py`, `v2/pull_sec.py`, `v2/sec_store.py`, `v2/gap_report.py`, `tests/test_job_units.py`, `tests/test_gap_units.py`, `tests/test_gap_report.py`, `tests/test_pull_stocks.py`, `tests/test_pull_tiingo.py`, `tests/test_pull_rates.py`, `tests/test_pull_options.py`, `tests/test_pull_sec.py`, `tests/test_sec_report.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 370 passed.
 
 ## Next
-- S3.Fk [AGENT]: unit status and exit codes (B§10.2, B§10.4).
+- S3.Fl [AGENT]: retries (B§10.3).
 
 ## Test status
-- 2026-12-21: `python -m pytest -q` — 361 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-21: `python -m pytest -q` — 370 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -138,6 +138,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-21 (owner): S3.3 is split. S3.3 runs the downloads now, without the 2026 rates; S3.4 holds the 2026 rates pull, the alias and reused work, export and the commit. Reason: raw rates must not store holdout rows (B§0.4 rule 3), and S3.Fj, which fixes that, is built after the downloads. The other rule changes do not change the downloaded data: they change statuses, retries and tests.
 - 2026-12-21 (owner): the builder tasks S3.Fj to S3.Fp and review S3.Rf run in the workshop while the S3.3 downloads run in the lab at `efc2c2a`. The lab does not pull, commit or run anything else until the downloads end, so every job of the run uses the same code. S3.Fp added: export applies the raw schema before attaching raw read-only, because the export failed on the lab's raw database without `sec_document.exhibit_head`.
 - S3.Fj: `rate_rows` still parses a holdout date and its `3 Mo` cell, then drops the row, so a bad holdout cell still raises `format differs`. A 2026 pull can store 2026-04-30 and skip later dates. `write_document` stores nothing when the first 8 header digits are a date after `LAST_INCLUDED_DATE`; a missing or unreadable header is still stored. Filings already drop a filing date or acceptance date on or after the holdout; facts already drop a filed date on or after it. The S2.2 test that kept a holdout rate encoded the superseded rule and now expects the drop. Option expiry dates stay stored.
+- S3.Fk: download jobs are `pull_stocks`, `pull_tiingo`, `pull_options`, `pull_rates` and `pull_sec`. Resume reads the latest `job_log` row for that job and args. Only `ok` with `rows_written` > 0 and a note other than `404 no data` is skipped. An older `ok` row with 0 rows counts as `empty`. A 200 that writes zero rows is `empty`. A 404 is `empty` with note `404 no data` for SEC and Tiingo. Tiingo still prints each 404 member ticker. After any `error` unit the job tries the remaining units, then raises `RuntimeError` (`N <job> units failed`), so `python -m` exits non-zero. The original error text stays in `job_log.note`. A database write error still raises. `checks gaps` adds section Empty and error units from `v2/sql/gap_units.sql`. `checks sec` lists a 404 when the latest row is `empty` or an older `ok` with that note. `calendar_job`, `members` and `ciks` still log one `ok` or `error` row per run. The S3.Fb lines that logged an SEC 404 as `ok`, a Tiingo 404 as `error` with note `404`, and that skipped a Tiingo empty response, are superseded. The S3.Fd line that logged a 0-row stock segment as `ok` is superseded.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -159,6 +160,8 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - BUILD §1.2 does not list `surface_month`. PLAN S3.Fe stores monthly filter drops and `dividend_in_window` counts there.
 - BUILD F9 does not widen a surface window to whole months. PLAN S3.Fi does, so a month's IV rows and drop counts come from one run.
 - BUILD and S0.5 state no wait after a 5xx. PLAN S3.Fi waits 30 seconds before retrying a timeout or a dropped connection.
+- BUILD F3.5 skips a pair whose status is `ok`. PLAN S3.Fk also requests `empty` units, and an older `ok` row with 0 rows counts as `empty`.
+- PLAN S3.Fb logged a Tiingo 404 as `error` with note `404` and exited 0. PLAN S3.Fk logs that 404 as `empty` with note `404 no data`.
 
 ## Open problems and questions for the owner
 - 2026-12-21: the S3.Fh question is answered (choice B) and implemented; see Decisions.
@@ -213,3 +216,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-21 S3.Fi: surface widens to whole calendar months; http waits 30 seconds before retrying a network error. 356 passed.
 - 2026-12-21 S3.Re: review of S3.Fg, S3.Fh and S3.Fi. 0 A, 0 B. 356 passed.
 - 2026-12-21 S3.Fj: rates and documents drop a row dated after 2026-04-30; 2026 rates move to S3.4. 361 passed.
+- 2026-12-21 S3.Fk: download units log ok, empty or error; a rerun requests every unit that is not ok; a job with an error unit exits non-zero. 370 passed.

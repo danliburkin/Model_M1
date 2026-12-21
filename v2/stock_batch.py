@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from v2 import config, http, stock_plan, stock_rows
+from v2 import config, http, job_units, stock_plan, stock_rows
 
 
 def pull_batch(con, get, headers: dict, batch: list[tuple], clock, sleep) -> int:
@@ -77,7 +77,8 @@ def _store(con, batch: list[tuple], bars: list[tuple], started, clock) -> int:
     total = 0
     for item in batch:
         count = replace_segment(con, item, bars)
-        _log(con, stock_plan.segment_args(item), started, clock(), count, "ok", None)
+        status = job_units.row_status(count)
+        _log(con, stock_plan.segment_args(item), started, clock(), count, status, None)
         total += count
     return total
 
@@ -108,16 +109,8 @@ def replace_segment(con, item: tuple, bars: list[tuple]) -> int:
 
 def _log_error(con, batch: list[tuple], started, finished, note: str) -> None:
     for item in batch:
-        _log(con, stock_plan.segment_args(item), started, finished, 0, "error", note)
+        _log(con, stock_plan.segment_args(item), started, finished, 0, config.JOB_ERROR, note)
 
 
 def _log(con, args: str, started, finished, rows_written: int, status: str, note) -> None:
-    con.execute(
-        """
-        INSERT INTO job_log (
-            job, args, started_at, finished_at, rows_written, status, note
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        [stock_plan.JOB, args, started, finished, rows_written, status, note],
-    )
+    job_units.log(con, stock_plan.JOB, args, started, finished, rows_written, status, note)

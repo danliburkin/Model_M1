@@ -188,10 +188,10 @@ def test_pages_filter_new_york_dates_and_leave_aliases_alone() -> None:
     ).fetchall()
     assert logged == [
         ("underlying=AAPL expiry=2025-04-17 start=2025-04-01 end=2025-04-30", 2, "ok"),
-        ("underlying=AAPL expiry=2025-05-16 start=2025-04-01 end=2025-04-30", 0, "ok"),
-        ("underlying=AAPL expiry=2025-06-20 start=2025-04-01 end=2025-04-30", 0, "ok"),
-        ("underlying=AAPL expiry=2025-07-18 start=2025-04-01 end=2025-04-30", 0, "ok"),
-        ("underlying=AAPL expiry=2025-08-15 start=2025-04-01 end=2025-04-30", 0, "ok"),
+        ("underlying=AAPL expiry=2025-05-16 start=2025-04-01 end=2025-04-30", 0, "empty"),
+        ("underlying=AAPL expiry=2025-06-20 start=2025-04-01 end=2025-04-30", 0, "empty"),
+        ("underlying=AAPL expiry=2025-07-18 start=2025-04-01 end=2025-04-30", 0, "empty"),
+        ("underlying=AAPL expiry=2025-08-15 start=2025-04-01 end=2025-04-30", 0, "empty"),
     ]
     assert con.execute("SELECT query_symbol FROM ticker_alias").fetchone()[0] == "OLD"
     for (url,) in con.execute("SELECT url_without_key FROM http_log").fetchall():
@@ -233,9 +233,11 @@ def test_resume_skips_a_finished_pair_and_a_refetch_replaces_it() -> None:
         _fixture("alpaca_option_contracts.json") + _fixture("alpaca_option_bars.json")
     ))
     assert _run(con, first, ["AAPL"]) == 2
-    boom = Boom()
-    assert _run(con, boom, ["AAPL"]) == 0
-    assert boom.calls == []
+    empty_again = FakeGet([_empty_contract() for _ in DATES[1:]])
+    assert _run(con, empty_again, ["AAPL"]) == 0
+    assert [call["params"]["expiration_date"] for call in empty_again.calls] == [
+        day.isoformat() for day in DATES[1:]
+    ]
     con.execute("DELETE FROM job_log")
     put = {
         "symbol": "AAPL250417P00170000",
@@ -270,16 +272,15 @@ def test_resume_skips_a_finished_pair_and_a_refetch_replaces_it() -> None:
 def test_an_error_is_retried_and_an_empty_window_does_not_request() -> None:
     con = _con()
     bad = ErrorGet()
-    with pytest.raises(RuntimeError, match="HTTP 500"):
+    with pytest.raises(RuntimeError, match="units failed"):
         _run(con, bad, ["AAPL"])
-    assert len(bad.calls) == config.HTTP_MAX_TRIES
-    status, note = con.execute(
-        "SELECT status, note FROM job_log"
-    ).fetchone()
-    assert status == "error"
-    assert "HTTP 500" in note
-    assert KEY not in note
-    assert SECRET not in note
+    assert len(bad.calls) == len(DATES) * config.HTTP_MAX_TRIES
+    logged = con.execute("SELECT status, note FROM job_log").fetchall()
+    assert len(logged) == len(DATES)
+    assert all(row[0] == "error" for row in logged)
+    assert "HTTP 500" in logged[0][1]
+    assert KEY not in logged[0][1]
+    assert SECRET not in logged[0][1]
     assert con.execute("SELECT COUNT(*) FROM option_contract").fetchone()[0] == 0
     again = FakeGet([_empty_contract() for _ in DATES])
     assert _run(con, again, ["AAPL"]) == 0
@@ -366,9 +367,16 @@ def test_a_wider_window_refetches_and_does_not_duplicate_bars() -> None:
     assert wider.calls
     assert _bar_dates(con) == [date(2025, 2, 10), date(2025, 3, 10)]
     assert con.execute("SELECT COUNT(*) FROM option_bar").fetchone()[0] == 2
-    again = Boom()
+    again = WindowGet()
     assert _run(con, again, ["AAPL"], FEB_START, WIDE_END) == 0
-    assert again.calls == []
+    april = [
+        call
+        for call in again.calls
+        if call["params"].get("expiration_date") == "2025-04-17"
+        or "AAPL250417C00170000" in str(call["params"].get("symbols", ""))
+    ]
+    assert april == []
+    assert again.calls
     con.execute(
         "DELETE FROM job_log WHERE args LIKE '%start=2025-02-03 end=2025-02-28'"
     )

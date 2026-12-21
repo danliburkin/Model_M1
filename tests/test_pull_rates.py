@@ -140,13 +140,14 @@ def test_a_refetch_replaces_the_year_and_a_bad_file_does_not() -> None:
     assert written == 1
     assert _curve(con) == [(date(2024, 1, 4), 5.10)]
     con.execute("DELETE FROM job_log")
-    with pytest.raises(RuntimeError, match="format differs"):
+    with pytest.raises(RuntimeError, match="units failed"):
         _run(con, FakeGet(["Date,1 Mo\n01/02/2024,5.40\n"]), [2024])
     assert _curve(con) == [(date(2024, 1, 4), 5.10)]
-    status = con.execute(
-        "SELECT status, rows_written FROM job_log ORDER BY started_at"
-    ).fetchall()
-    assert status[-1] == ("error", 0)
+    status, rows, note = con.execute(
+        "SELECT status, rows_written, note FROM job_log ORDER BY started_at"
+    ).fetchall()[-1]
+    assert (status, rows) == ("error", 0)
+    assert "format differs" in note
 
 
 def test_http_error_logs_the_year_and_writes_no_row() -> None:
@@ -161,12 +162,23 @@ def test_http_error_logs_the_year_and_writes_no_row() -> None:
             return Response("down", status_code=500)
 
     error_get = ErrorGet()
-    with pytest.raises(RuntimeError, match="treasury HTTP 500"):
+    with pytest.raises(RuntimeError, match="units failed"):
         _run(con, error_get, [2024])
     assert error_get.calls == config.HTTP_MAX_TRIES
     assert _curve(con) == []
     logged = con.execute("SELECT args, status, rows_written FROM job_log").fetchone()
     assert logged == ("year=2024", "error", 0)
+
+
+def test_a_header_with_no_rows_is_empty_and_requested_again() -> None:
+    con = _con()
+    empty = FakeGet(["Date,3 Mo\n"])
+    assert _run(con, empty, [2024]) == 0
+    logged = con.execute("SELECT status, rows_written FROM job_log").fetchone()
+    assert logged == ("empty", 0)
+    again = FakeGet([_fixture("treasury_2024.csv")])
+    assert _run(con, again, [2024]) == 2
+    assert len(again.calls) == 1
 
 
 def test_holdout_rate_is_not_stored_and_the_last_included_day_is() -> None:

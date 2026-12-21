@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from v2 import config, db, price_report
+from v2 import config, db, gap_units, price_report
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,7 @@ def gaps_text(con, notes: dict | None = None) -> str:
     _add(lines, "Alpaca stock bars", kept, _source_lines(rows, "alpaca"))
     _add(lines, "Tiingo stock bars", kept, _source_lines(rows, "tiingo"))
     _add(lines, "Option bars", kept, _source_lines(rows, "option"))
+    _add(lines, "Empty and error units", kept, gap_units.unit_lines(con))
     return "\n".join(lines)
 
 
@@ -139,6 +140,11 @@ def _header() -> list[str]:
             "differs, then rerun that pull. Option gaps: a long missing run means "
             "a failed pull, so rerun pull_options. Single missing days can be "
             "sessions with no trade."
+        ),
+        (
+            "Empty and error units: the latest job_log row of each download "
+            "unit that is empty or error. An older ok row with 0 rows or note "
+            "404 no data is listed as empty. A rerun requests those units again."
         ),
         "",
     ]

@@ -244,16 +244,17 @@ def test_resume_skips_an_ok_segment_and_a_refetch_replaces_it(tmp_path) -> None:
     ]
 
 
-def test_an_empty_response_is_skipped_on_the_next_run(tmp_path) -> None:
+def test_an_empty_response_is_requested_again_on_rerun(tmp_path) -> None:
     con = _con()
     path = _alias(tmp_path, "")
     clock = Clock()
     assert _run(con, FakeGet([[]], clock), path, ["CELG"], clock) == 0
-    boom = Boom()
-    assert _run(con, boom, path, ["CELG"], clock) == 0
-    assert boom.calls == []
     status, rows = con.execute("SELECT status, rows_written FROM job_log").fetchone()
-    assert (status, rows) == ("ok", 0)
+    assert (status, rows) == ("empty", 0)
+    page = _fixture("tiingo_one.json")
+    again = FakeGet([page], clock)
+    assert _run(con, again, path, ["CELG"], clock) == 1
+    assert [_symbol(call["url"]) for call in again.calls] == ["CELG"]
 
 
 def test_alias_is_the_query_symbol_and_the_member_is_stored(tmp_path) -> None:
@@ -302,7 +303,7 @@ def test_an_error_is_retried_on_the_next_run(tmp_path) -> None:
     path = _alias(tmp_path, "")
     clock = Clock()
     bad = ErrorGet()
-    with pytest.raises(RuntimeError, match="HTTP 500"):
+    with pytest.raises(RuntimeError, match="units failed"):
         _run(con, bad, path, ["AAPL"], clock)
     assert len(bad.calls) == config.HTTP_MAX_TRIES
     status, note = con.execute("SELECT status, note FROM job_log").fetchone()
@@ -330,7 +331,7 @@ def test_universe_s2_requests_members_in_the_long_window_plus_qqq_and_spy(tmp_pa
     assert written == 0
     assert [_symbol(call["url"]) for call in fake.calls] == ["AAPL", "QQQ", "SPY"]
     assert fake.calls[0]["params"]["startDate"] == "2011-01-01"
-    assert con.execute("SELECT COUNT(*) FROM job_log WHERE status = 'ok'").fetchone()[0] == 3
+    assert con.execute("SELECT COUNT(*) FROM job_log WHERE status = 'empty'").fetchone()[0] == 3
 
 
 def test_explicit_tickers_are_not_expanded(tmp_path) -> None:
@@ -409,7 +410,7 @@ def test_404_is_logged_and_the_next_symbol_is_requested(tmp_path, capsys) -> Non
     logged = con.execute(
         "SELECT args, status, note, rows_written FROM job_log ORDER BY args"
     ).fetchall()
-    assert logged[1][1:] == ("error", "404", 0)
+    assert logged[1][1:] == ("empty", "404 no data", 0)
     assert "CTRP" in logged[1][0]
     assert KEY not in (logged[1][2] or "")
     assert con.execute(

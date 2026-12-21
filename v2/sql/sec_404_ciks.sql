@@ -43,8 +43,8 @@ gone AS (
         END AS cik
     FROM latest
     WHERE n = 1
-      AND status = 'ok'
       AND note = '404 no data'
+      AND status IN ('ok', 'empty')
 )
 SELECT DISTINCT gone.cik
 FROM gone

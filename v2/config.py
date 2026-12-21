@@ -17,6 +17,7 @@ COVERAGE_SQL = SQL_DIR / "coverage.sql"
 COVERAGE_COUNTS_SQL = SQL_DIR / "coverage_counts.sql"
 MEMBER_RANGES_SQL = SQL_DIR / "member_ranges.sql"
 GAP_COUNTS_SQL = SQL_DIR / "gap_counts.sql"
+GAP_UNITS_SQL = SQL_DIR / "gap_units.sql"
 REUSED_YEARS_SQL = SQL_DIR / "reused_years.sql"
 SEC_MEMBER_CIKS_SQL = SQL_DIR / "sec_member_ciks.sql"
 SEC_DOCUMENT_FILINGS_SQL = SQL_DIR / "sec_document_filings.sql"
@@ -283,10 +284,14 @@ EXHIBIT_HEAD_CHARS = 5000
 RELEASE_SKIP_CHARS = 20
 EXHIBIT_PREFIX = "EX-99"
 PARSE_UNREADABLE = "unreadable"
-# PLAN S3.Fb. pull_sec logs this note on an HTTP 404 and writes no rows.
+# BUILD §10.2. job_log status of one download unit.
+JOB_OK = "ok"
+JOB_EMPTY = "empty"
+JOB_ERROR = "error"
+# PLAN S3.Fk. A download 404 is empty with this note and is requested again.
 SEC_404_NOTE = "404 no data"
-# PLAN S3.Fb. pull_tiingo logs this note on an HTTP 404 and asks again on a rerun.
-TIINGO_404_NOTE = "404"
+# PLAN S3.Fk. Tiingo uses the same 404 note as the other download jobs.
+TIINGO_404_NOTE = "404 no data"
 # BUILD §5.20. companyfacts keeps these tags and every unit published for them.
 FACT_TAGS = (EPS_TAG,) + REVENUE_TAGS + (SHARES_TAG,)
 SEC_SOURCE = "sec"

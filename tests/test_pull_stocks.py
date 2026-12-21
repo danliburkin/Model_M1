@@ -287,7 +287,7 @@ def test_a_null_bars_segment_is_requested_again_on_rerun(tmp_path) -> None:
     logged = con.execute(
         "SELECT rows_written, status FROM job_log ORDER BY args"
     ).fetchall()
-    assert logged == [(0, "ok"), (0, "ok")]
+    assert logged == [(0, "empty"), (0, "empty")]
     page = _fixture("alpaca_aapl_two.json")
     second = FakeGet([page, page])
     assert _run(con, second, path, ["AAPL"], start, end) == 4
@@ -302,13 +302,13 @@ def test_an_error_is_retried_on_the_next_run(tmp_path) -> None:
     con = _con()
     path = _alias(tmp_path, "")
     bad = ErrorGet()
-    with pytest.raises(RuntimeError, match="HTTP 500"):
+    with pytest.raises(RuntimeError, match="units failed"):
         _run(con, bad, path, ["AAPL"], date(2024, 6, 3), date(2024, 6, 4))
-    assert len(bad.calls) == config.HTTP_MAX_TRIES
-    status, note = con.execute("SELECT status, note FROM job_log").fetchone()
-    assert status == "error"
-    assert KEY not in note
-    assert SECRET not in note
+    assert len(bad.calls) == 2 * config.HTTP_MAX_TRIES
+    logged = con.execute("SELECT status, note FROM job_log ORDER BY args").fetchall()
+    assert [row[0] for row in logged] == ["error", "error"]
+    assert KEY not in logged[0][1]
+    assert SECRET not in logged[0][1]
     assert con.execute("SELECT COUNT(*) FROM alpaca_stock_bar").fetchone()[0] == 0
     page = _fixture("alpaca_aapl_one.json")
     again = FakeGet([page, page])
@@ -327,7 +327,7 @@ def test_universe_s1_requests_members_plus_qqq_and_spy(tmp_path) -> None:
     written = _run(con, fake, _alias(tmp_path, ""), None, date(2024, 1, 2), date(2024, 1, 31))
     assert written == 0
     assert [call["params"]["symbols"] for call in fake.calls] == ["AAPL,QQQ,SPY", "AAPL,QQQ,SPY"]
-    assert con.execute("SELECT COUNT(*) FROM job_log WHERE status = 'ok'").fetchone()[0] == 6
+    assert con.execute("SELECT COUNT(*) FROM job_log WHERE status = 'empty'").fetchone()[0] == 6
 
 
 def test_symbols_are_requested_in_batches_of_the_given_size(tmp_path) -> None:
@@ -384,6 +384,20 @@ def test_empty_keys_and_the_holdout_do_not_request(tmp_path) -> None:
     with pytest.raises(RuntimeError, match="holdout"):
         _run(con, fake, path, ["AAPL"], date(2023, 1, 1), date(2026, 5, 1))
     assert fake.calls == []
+
+
+def test_a_500_logs_error_and_the_run_fails_after_the_other_units(tmp_path) -> None:
+    con = _con()
+    path = _alias(tmp_path, "")
+    bad = ErrorGet()
+    with pytest.raises(RuntimeError, match="units failed"):
+        _run(con, bad, path, ["AAPL", "MSFT"], date(2024, 6, 3), date(2024, 6, 4), batch_size=1)
+    logged = con.execute(
+        "SELECT args, status FROM job_log ORDER BY args"
+    ).fetchall()
+    assert len(logged) == 4
+    assert all(status == "error" for _, status in logged)
+    assert any("ticker=MSFT" in args for args, _ in logged)
 
 
 def test_command_line_defaults_and_the_s1_choice() -> None:

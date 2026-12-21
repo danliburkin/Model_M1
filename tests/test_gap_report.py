@@ -75,6 +75,25 @@ def test_rewrite_keeps_an_owner_note(tmp_path) -> None:
     con.close()
 
 
+def test_empty_and_error_units_are_listed() -> None:
+    con = raw()
+    con.execute(
+        """
+        INSERT INTO job_log (
+            job, args, started_at, finished_at, rows_written, status, note
+        )
+        VALUES
+            ('pull_stocks', 'ticker=BBB raw', '2024-02-01', '2024-02-01', 0, 'empty', NULL),
+            ('pull_sec', 'filings cik=1', '2024-02-01', '2024-02-01', 0, 'error', 'HTTP 500')
+        """
+    )
+    text = gap_report.gaps_text(con)
+    section = text.split("## Empty and error units")[1]
+    assert "| pull_stocks | ticker=BBB raw | empty |" in section
+    assert "| pull_sec | filings cik=1 | error | HTTP 500 |" in section
+    con.close()
+
+
 def test_empty_membership_raises() -> None:
     con = empty_members()
     with pytest.raises(RuntimeError, match="no membership rows"):

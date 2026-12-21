@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from v2 import config, http, option_expiry, option_rows, stock_rows
+from v2 import config, http, job_units, option_expiry, option_rows, stock_rows
 
 
 def pull_pair(
@@ -25,10 +25,12 @@ def pull_pair(
             con, get, headers, underlying, expiry, start, end, clock, sleep
         )
         count = replace_pair(con, underlying, expiry, start, end, contracts, bars)
-        _log(con, underlying, expiry, start, end, started, clock(), count, "ok", None)
+        status = job_units.row_status(count)
+        _log(con, underlying, expiry, start, end, started, clock(), count, status, None)
         return count
     except Exception as error:
-        _log(con, underlying, expiry, start, end, started, clock(), 0, "error", str(error))
+        note = str(error)
+        _log(con, underlying, expiry, start, end, started, clock(), 0, config.JOB_ERROR, note)
         raise
 
 
@@ -177,20 +179,5 @@ def _insert_bars(con, bars: list) -> None:
 
 
 def _log(con, underlying, expiry, start, end, started, finished, rows_written, status, note) -> None:
-    con.execute(
-        """
-        INSERT INTO job_log (
-            job, args, started_at, finished_at, rows_written, status, note
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        [
-            option_expiry.JOB,
-            option_expiry.pair_args(underlying, expiry, start, end),
-            started,
-            finished,
-            rows_written,
-            status,
-            note,
-        ],
-    )
+    args = option_expiry.pair_args(underlying, expiry, start, end)
+    job_units.log(con, option_expiry.JOB, args, started, finished, rows_written, status, note)

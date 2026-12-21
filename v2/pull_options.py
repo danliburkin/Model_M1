@@ -1,7 +1,8 @@
 """Pull Alpaca option contracts and daily bars.
 
-One job_log row per underlying, expiry, start and end. Status ok skips
-only that same window. An old row without a window never matches.
+One job_log row per underlying, expiry, start and end. A latest ok row
+with bars skips only that same window. Empty and error units are requested
+again. An old row without a window never matches.
 Kept contracts are standard: the symbol shape, root, size 100 and a
 strike on a $0.50 grid. Their bars are fetched in batches of 100.
 The member symbol is the underlying. This job does not read ticker_alias.
@@ -18,7 +19,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import config, db, option_batch, option_expiry, stock_plan
+from v2 import config, db, job_units, option_batch, option_expiry, stock_plan
 
 
 def _utc_now() -> datetime:
@@ -57,13 +58,18 @@ def run(
     dates = option_expiry.expiries(start, end)
     headers = _headers(key, secret)
     total = 0
+    failed = 0
     for symbol in symbols:
         for expiry in dates:
             if _done(con, symbol, expiry, start, end):
                 continue
-            total += option_batch.pull_pair(
-                con, get, headers, symbol, expiry, start, end, clock, sleep
-            )
+            try:
+                total += option_batch.pull_pair(
+                    con, get, headers, symbol, expiry, start, end, clock, sleep
+                )
+            except RuntimeError:
+                failed += 1
+    job_units.finish(failed, option_expiry.JOB)
     return total
 
 
@@ -96,15 +102,8 @@ def _headers(key: str, secret: str) -> dict:
 
 
 def _done(con, underlying: str, expiry: date, start: date, end: date) -> bool:
-    found = con.execute(
-        """
-        SELECT 1 FROM job_log
-        WHERE job = ? AND status = 'ok' AND args = ?
-        LIMIT 1
-        """,
-        [option_expiry.JOB, option_expiry.pair_args(underlying, expiry, start, end)],
-    ).fetchone()
-    return found is not None
+    args = option_expiry.pair_args(underlying, expiry, start, end)
+    return job_units.done(con, option_expiry.JOB, args)
 
 
 def main() -> None:
