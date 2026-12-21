@@ -91,8 +91,9 @@ def _get(url, params, headers, source, pace_s, con, get, sleep, clock, as_json: 
             )
         except requests.RequestException:
             _write_log(con, called_at, source, safe_url, None, None)
-            # Timeouts and dropped connections retry like a 5xx: no extra wait.
+            # Timeout or dropped connection: wait, then retry. The next try still obeys pace_s.
             if attempt < config.HTTP_MAX_TRIES:
+                sleep(config.HTTP_WAIT_NETWORK_S)
                 continue
             raise RuntimeError(f"{source} request failed for {safe_url}")
         status = response.status_code

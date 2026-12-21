@@ -153,6 +153,7 @@ def test_paths_urls_and_pacing() -> None:
     assert config.SEC_PACE_S == 0.15
     assert config.HTTP_MAX_TRIES == 4
     assert config.HTTP_WAIT_429_S == 60
+    assert config.HTTP_WAIT_NETWORK_S == 30
     assert config.HTTP_TIMEOUT_S == 60
     assert config.HTTP_SECRET_MIN_LENGTH == 8
     assert config.HTTP_REDACTED == "REDACTED"

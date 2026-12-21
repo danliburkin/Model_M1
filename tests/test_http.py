@@ -265,7 +265,7 @@ def test_connection_error_is_retried_like_a_5xx() -> None:
     )
     assert body == [{"date": "2024-06-10"}]
     assert len(fake.calls) == 2
-    assert clock.slept == []
+    assert clock.slept == [30]
     logged = _rows(con)
     assert [row[3] for row in logged] == [None, 200]
     assert logged[0][4] is None
@@ -291,7 +291,7 @@ def test_timeout_is_retried_and_still_respects_pace() -> None:
     )
     assert body == {"ok": True}
     assert len(fake.calls) == 2
-    assert clock.slept == [75]
+    assert clock.slept == [30, 45]
 
 
 def test_connection_error_stops_after_four_tries() -> None:
@@ -307,7 +307,31 @@ def test_connection_error_stops_after_four_tries() -> None:
     logged = _rows(con)
     assert len(logged) == 4
     assert [row[3] for row in logged] == [None, None, None, None]
-    assert clock.slept == []
+    assert clock.slept == [30, 30, 30]
+
+
+def test_network_error_then_200_waits_30_seconds() -> None:
+    clock = Clock()
+    con = _schema()
+    fake = FlakyGet(
+        clock,
+        [requests.ConnectionError("down"), Response(200, [{"date": "2024-06-10"}])],
+    )
+    body = http.get_json(
+        "https://api.example.com/prices",
+        None,
+        None,
+        "tiingo",
+        0,
+        con,
+        fake,
+        clock.sleep,
+        clock,
+    )
+    assert body == [{"date": "2024-06-10"}]
+    assert len(fake.calls) == 2
+    assert clock.slept == [30]
+    assert [row[3] for row in _rows(con)] == [None, 200]
 
 
 def test_http_log_never_stores_a_key_or_a_token() -> None:

@@ -232,16 +232,17 @@ def test_build_prices_fits_and_covers_a_chain() -> None:
     _market(con, day, spot, q)
     _priced_chain(con, day, spot, rate, q, sigma)
     _rejected(con, day, spot, rate, q)
+    next_month = date(2024, 7, 1)
     con.execute(
         "INSERT INTO session (date) VALUES (?), (?)",
-        [day, day + timedelta(days=1)],
+        [day, next_month],
     )
     con.execute(
         """
         INSERT INTO surface_feature (underlying, date, atm30, skew30, term, atm60)
         VALUES ('ZZZ', ?, 0.2, 0.01, 0.01, 0.21)
         """,
-        [day + timedelta(days=1)],
+        [next_month],
     )
     first = surface.run(con, day, day)
     assert first == {
@@ -313,6 +314,47 @@ def test_tiingo_rows_with_no_dividends_price_with_q_zero() -> None:
     assert counts["option_iv"] == 11
     stored = con.execute("SELECT DISTINCT q FROM option_iv").fetchall()
     assert stored == [(0.0,)]
+    con.close()
+
+
+def test_one_day_run_rebuilds_the_whole_month() -> None:
+    early = date(2024, 6, 3)
+    late = date(2024, 6, 10)
+    assert surface.whole_month_window(late, late) == (
+        date(2024, 6, 1),
+        date(2024, 6, 30),
+    )
+    assert surface.whole_month_window(config.OPTION_START, config.OPTION_END) == (
+        config.OPTION_START,
+        config.OPTION_END,
+    )
+    con = _two_month_db(early, late)
+    surface.run(con, date(2024, 6, 1), date(2024, 6, 30))
+    before = _surface_rows(con)
+    month = con.execute(
+        """
+        SELECT days, market, no_dividend_data, trades, vwap, strike, otm,
+               dividend_in_window
+        FROM surface_month
+        WHERE underlying = 'AAA' AND month = '2024-06'
+        """
+    ).fetchone()
+    dates = con.execute(
+        "SELECT DISTINCT date FROM option_iv ORDER BY date"
+    ).fetchall()
+    assert dates == [(early,), (late,)]
+    one_day = surface.run(con, late, late)
+    assert _surface_rows(con) == before
+    assert one_day["option_iv"] == len(before["option_iv"])
+    after = con.execute(
+        """
+        SELECT days, market, no_dividend_data, trades, vwap, strike, otm,
+               dividend_in_window
+        FROM surface_month
+        WHERE underlying = 'AAA' AND month = '2024-06'
+        """
+    ).fetchone()
+    assert after == month
     con.close()
 
 

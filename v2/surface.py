@@ -1,7 +1,8 @@
 """Build option_iv, smile_fit, surface_feature and coverage.
 
 The job reads the research database. --start and --end default to the
-option window. Each calendar month is written on its own. Coverage is
+option window, then widen to whole calendar months clipped to that
+window. Each calendar month is written on its own. Coverage is
 rebuilt from every feature row, not only the window.
 """
 
@@ -50,6 +51,8 @@ FEATURE_COLUMNS = (
 
 def run(con, start: date, end: date) -> dict[str, int]:
     """Replace the window's surface rows, then rebuild coverage."""
+    _check(start, end)
+    start, end = whole_month_window(start, end)
     _check(start, end)
     counts = {
         "option_iv": 0,
@@ -105,6 +108,13 @@ def build_coverage(con) -> None:
     con.execute(_script(config.COVERAGE_SQL))
 
 
+def whole_month_window(start: date, end: date) -> tuple[date, date]:
+    """Widen to whole calendar months, then clip to the option window."""
+    first = date(start.year, start.month, 1)
+    last = date(end.year, end.month, calendar.monthrange(end.year, end.month)[1])
+    return max(first, config.OPTION_START), min(last, config.OPTION_END)
+
+
 def _month_windows(start: date, end: date) -> list[tuple[date, date]]:
     """Clip each calendar month to the run window."""
     windows = []
@@ -125,6 +135,8 @@ def _check(start: date, end: date) -> None:
         raise RuntimeError("start is after end")
     if start >= config.HOLDOUT_START or end >= config.HOLDOUT_START:
         raise RuntimeError("the surface window includes the holdout")
+    if end < config.OPTION_START or start > config.OPTION_END:
+        raise RuntimeError("the surface window is outside the option window")
 
 
 def _clear(con, start: date, end: date) -> None:
@@ -157,6 +169,9 @@ def parse_args() -> tuple[date, date]:
 
 def main() -> None:
     start, end = parse_args()
+    _check(start, end)
+    start, end = whole_month_window(start, end)
+    print(f"start={start.isoformat()} end={end.isoformat()}")
     con = db.connect("research")
     try:
         counts = run(con, start, end)

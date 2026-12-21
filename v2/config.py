@@ -301,6 +301,8 @@ SEC_PACE_S = 0.15
 # PLAN S0.5. No wait is stated for a 5xx response, so none is stored here.
 HTTP_MAX_TRIES = 4
 HTTP_WAIT_429_S = 60
+# PLAN S3.Fi. Wait before retrying a timeout or a dropped connection.
+HTTP_WAIT_NETWORK_S = 30
 # BUILD states no timeout. A request should not wait forever.
 HTTP_TIMEOUT_S = 60
 # A logged URL drops any query name containing one of these words.
