@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. The owner answered the S3.Fh stop (choice B, 2026-12-21). Next are S3.Fh, S3.Fi and S3.Re, then STOP for S3.3.
+- Stage: 3. S3.Fh is done. Next are S3.Fi and S3.Re, then STOP for S3.3.
 
 ## Last task
-- 2026-12-20: S3.Fh not done. Implementing "ended", "ending" or "as of" ends no more than 20 characters before the date skips later dates that the S3.Fc tests still keep. Code was reverted. Files: `docs/v2/STATE.md`, `AGENTS.md`. Tests: 352 passed.
+- 2026-12-21: S3.Fh. A release date is skipped when `ended`, `ending` or `as of` ends no more than 20 characters before it and no other date lies in between. `checks gaps` adds Longest run to each option row. RUNBOOK §6.3: aliases are for stock gaps; a long option missing run means rerun `pull_options`. Files: `v2/sec_documents.py`, `v2/config.py`, `v2/gap_report.py`, `v2/sql/gap_counts.sql`, `tests/test_sec_documents.py`, `tests/test_gap_report.py`, `tests/gap_db.py`, `docs/v2/RUNBOOK.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 354 passed.
 
 ## Next
-- S3.Fh [AGENT]: release-date skip (choice B) and option gaps (S3.Rd-2, S3.Rd-3).
+- S3.Fi [AGENT]: whole-month surface windows and a 30-second wait before retrying a network error.
 
 ## Test status
-- 2026-12-20: `python -m pytest -q` — 352 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-21: `python -m pytest -q` — 354 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -132,6 +132,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-20 (owner): triage of S3.Rd. Accepted as tasks S3.Fg to S3.Fi: S3.Rd-1, S3.Rd-2 (the skip word may end up to 20 characters before the date), S3.Rd-3 (longest missing run per option name, RUNBOOK wording), S3.Rd-4 (whole-month surface windows), and one from Claude's review: network retries had no wait, so four tries could fail within a second of a Wi-Fi drop.
 - S3.Fg: `missing_documents` lists accessions from `sec_scope.document_filings` that have no `sec_document` row, sorted by accession. An empty `cik_map` raises, because `document_filings` requires the map. Acceptance comparison still covers every stored Item 2.02 document.
 - 2026-12-21 (owner): answer to the S3.Fh stop, choice B. A skip word applies only to the first date after it: a date is skipped when "ended", "ending" or "as of" ends no more than 20 characters before it and no other date lies in between. Choice A would also skip the real release date in "quarter ended December 30, 2023. February 1, 2024." The S3.Fc tests keep their expected dates. PLAN S3.Fh and B§4 F7.2 now say so; this completes the 2026-12-20 F7.2 amendment, still before any S2 outcome.
+- S3.Fh: the skip looks at the last `ended`, `ending` or `as of` that ends at or before the date. The gap is the character count from that word's end to the date start, on the collapsed text. A later date stays when another `Month D, YYYY` match sits between that word and the date, even if the word still ends within 20 characters. Option Longest run counts consecutive missing expected sessions for that name (membership days, or every session for QQQ and SPY). Stock tables keep the previous columns. The S3.Fc lookbehind that required the whole skip word inside the previous 20 characters is superseded.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -153,8 +154,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - BUILD §1.2 does not list `surface_month`. PLAN S3.Fe stores monthly filter drops and `dividend_in_window` counts there.
 
 ## Open problems and questions for the owner
-- 2026-12-21: the S3.Fh question is answered (choice B); see Decisions.
-- S3.Fh / S3.Rd-2. PLAN says a date is skipped when "ended", "ending" or "as of" ends no more than 20 characters before it. BUILD F7.2 says a date that follows those words within 20 characters is skipped. The S3.Fc tests still require: `quarter ended December 30, 2023. February 1, 2024.` → 2024-02-01, and `as of March 1, 2024. quarter ending April 2, 2024. May 3, 2024.` → 2024-05-03. Counted on the collapsed text: February 1 starts 20 characters after `ended` ends; May 3 starts 16 characters after `ending` ends. The literal S3.Fh rule therefore skips those later dates and the S3.Fc tests fail. The S3.Fh test (`ended` + 15 dots + ` January 28, 2024. February 1, 2024.`) still works, because February is 34 characters after `ended`. Question: skip every date whose nearest preceding skip word ends within 20 characters, and replace the two S3.Fc expectations; or skip only a date with no other date between it and that skip word, so the S3.Fc later dates stay? Do not implement S3.Fh until that is written here.
+- 2026-12-21: the S3.Fh question is answered (choice B) and implemented; see Decisions.
 
 ## Stage summaries
 - Stage 2 (pilot), 2026-12-19. What exists: option contracts and bars (S2.1), Treasury 3-month yields (S2.2), the research copy (S2.3), Black–Scholes price and implied vol (S2.4), surface features and coverage (S2.5), the synthetic test (S2.6), the pilot checks (S2.7) and the Surface page (S2.8). How to run: RUNBOOK §6.2. Known limits: the median member TEAM had no usable pilot session (owner decision 2026-12-19); option resume ignores the date window until S3.0a. Tests: 239 passed.
@@ -201,3 +201,5 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-20 S3.Ff: surface writes one calendar month at a time with a DataFrame insert. 351 passed.
 - 2026-12-20 S3.Rd: review of S3.Fa through S3.Ff. 1 A, 3 B. 351 passed.
 - 2026-12-20 S3.Fg: `checks sec` lists as missing only the F7.2 filings that `sec_scope.document_filings` selects and that have no `sec_document` row. 352 passed.
+- 2026-12-20: S3.Fh not done. Skip-by-end-of-word conflicted with the S3.Fc tests. Code was reverted. 352 passed.
+- 2026-12-21 S3.Fh: skip a date when ended/ending/as of ends within 20 characters and no other date lies in between; option gaps show the longest missing run. 354 passed.

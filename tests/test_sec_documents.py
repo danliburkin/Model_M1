@@ -121,6 +121,15 @@ def test_abbreviated_month_without_a_period() -> None:
     assert released == date(2024, 2, 21)
 
 
+def test_a_16_character_gap_after_ended_is_skipped() -> None:
+    body = "ended" + ("." * 15) + " January 28, 2024. February 1, 2024."
+    _header, _exhibit_type, released, status, _head = sec_documents.parse_submission(
+        _exhibit(body)
+    )
+    assert released == date(2024, 2, 1)
+    assert status is None
+
+
 def test_as_of_and_ending_dates_are_skipped() -> None:
     body = "as of March 1, 2024. quarter ending April 2, 2024. May 3, 2024."
     _header, _exhibit_type, released, status, _head = sec_documents.parse_submission(

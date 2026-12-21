@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from tests.gap_db import empty_members, raw
+from tests.gap_db import empty_members, raw, three_option_gaps
 
 from v2 import checks, config, db, gap_report
 
@@ -23,17 +23,24 @@ def test_missing_stock_and_option_bars_are_listed() -> None:
     assert "| BBB |" not in tiingo
     assert "| AAA |" not in tiingo
     assert "| QQQ | 4 | 0 | 4 | 2012-01-03 | 2024-01-03 |" in tiingo
-    assert "| CCC | 2 | 0 | 2 | 2024-01-02 | 2024-01-03 |" in option
-    assert "| AAA | 2 | 1 | 1 | 2024-01-03 | 2024-01-03 |" in option
+    assert "| CCC | 2 | 0 | 2 | 2 | 2024-01-02 | 2024-01-03 |" in option
+    assert "| AAA | 2 | 1 | 1 | 1 | 2024-01-03 | 2024-01-03 |" in option
     assert "| BBB |" not in option
-    assert "| QQQ | 2 | 0 | 2 | 2024-01-02 | 2024-01-03 |" in option
+    assert "| QQQ | 2 | 0 | 2 | 2 | 2024-01-02 | 2024-01-03 |" in option
     con.close()
 
 
 def test_an_option_bar_on_one_of_two_member_days_lists_one_missing() -> None:
     con = raw()
     option = gap_report.gaps_text(con).split("## Option bars")[1]
-    assert "| AAA | 2 | 1 | 1 | 2024-01-03 | 2024-01-03 |" in option
+    assert "| AAA | 2 | 1 | 1 | 1 | 2024-01-03 | 2024-01-03 |" in option
+    con.close()
+
+
+def test_a_run_of_three_missing_option_sessions_is_reported_as_3() -> None:
+    con = three_option_gaps()
+    option = gap_report.gaps_text(con).split("## Option bars")[1]
+    assert "| DDD | 3 | 0 | 3 | 3 | 2024-01-02 | 2024-01-04 |" in option
     con.close()
 
 

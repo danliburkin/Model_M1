@@ -236,7 +236,7 @@ python -m v2.checks sec                    # acceptance times and CIK gaps
 python -m v2.checks reused                 # member years with no 10-K, 10-Q, 20-F or 40-F
 ```
 
-- **Gaps.** For each symbol in `gaps.md`, add a row to `data/ticker_alias.csv` (for example a renamed company), then rerun that pull.
+- **Gaps.** Aliases are for stock gaps: for each stock symbol in `gaps.md`, add a row to `data/ticker_alias.csv` (for example a renamed company), then rerun that pull. For an option name, a long run of missing sessions means a failed pull (rerun `pull_options`), while single missing days can be sessions with no trade (B§0.4).
 - **Reused tickers.** The years in `reused.md` are candidates to check. Edit `data/cik_manual.csv` only when the mapped CIK is the wrong company, then rerun `python -m v2.ciks` and `python -m v2.pull_sec filings`.
 
 ```bash

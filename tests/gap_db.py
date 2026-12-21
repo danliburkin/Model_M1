@@ -21,6 +21,17 @@ def raw():
     return con
 
 
+def three_option_gaps():
+    """DDD is a member on three sessions and has no option bar."""
+    con = db.connect(":memory:")
+    db.run_sql_file(con, config.RAW_SCHEMA)
+    days = (date(2024, 1, 2), date(2024, 1, 3), date(2024, 1, 4))
+    for day in days:
+        con.execute("INSERT INTO session (date) VALUES (?)", [day])
+        con.execute("INSERT INTO member_day (date, ticker) VALUES (?, 'DDD')", [day])
+    return con
+
+
 def empty_members():
     """Schema and sessions, with no membership rows."""
     con = db.connect(":memory:")

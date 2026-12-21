@@ -3,7 +3,8 @@
 The acceptance header is stored as published. The first document whose
 TYPE starts with EX-99 is stripped of tags and has its spaces collapsed.
 The first Month D, YYYY date in the opening characters is the release
-date, unless that date follows ended, ending or as of within 20 characters.
+date, unless ended, ending or as of ends no more than 20 characters
+before it and no other date lies in between.
 """
 
 from __future__ import annotations
@@ -128,8 +129,30 @@ def _release_date(body: str) -> date | None:
 
 
 def _skipped(window: str, start: int) -> bool:
-    before = window[max(0, start - config.RELEASE_SKIP_CHARS) : start]
-    return _SKIP.search(before) is not None
+    skip_end = _last_skip_end(window, start)
+    if skip_end is None:
+        return False
+    if start - skip_end > config.RELEASE_SKIP_CHARS:
+        return False
+    return not _date_between(window, skip_end, start)
+
+
+def _last_skip_end(window: str, start: int) -> int | None:
+    last = None
+    for found in _SKIP.finditer(window):
+        if found.end() > start:
+            break
+        last = found.end()
+    return last
+
+
+def _date_between(window: str, skip_end: int, start: int) -> bool:
+    for found in _RELEASE.finditer(window):
+        if found.start() >= start:
+            return False
+        if found.start() >= skip_end:
+            return True
+    return False
 
 
 def _as_date(month: str, day: str, year: str) -> date | None:
