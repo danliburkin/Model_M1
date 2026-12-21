@@ -288,7 +288,7 @@ tests/test_<module>.py, tests/fixtures/
 ### F6. Rates
 - One CSV per year, 2023–2026.
 - URL pattern in `config.TREASURY_URL`. Confirm the format on the first run; if it differs, stop and record it.
-- Store `3 Mo` per date.
+- Store `3 Mo` per date. Rows dated after 2026-04-30 are dropped before storing (§0.4 rule 3, §10).
 
 ### F7. SEC (header `User-Agent` from the owner's `.env`; at most 10 requests a second, paced at 0.15 s)
 1. **Filings.** `https://data.sec.gov/submissions/CIK##########.json` plus each file listed under `filings.files`. Keep forms `8-K` and `8-K/A`. Only CIKs that `cik_map` maps to a member ticker on at least one membership day. A filing whose filing date or acceptance date is on or after the holdout is not stored.
@@ -298,7 +298,7 @@ tests/test_<module>.py, tests/fixtures/
    - its text with tags removed;
    - with spaces collapsed, the first date written "Month D, YYYY" in the first 3,000 characters is the release date. The month may be in full or abbreviated (Jan., Feb., Mar., Apr., Jun., Jul., Aug., Sep., Sept., Oct., Nov., Dec., with or without the period). A date that follows "ended", "ending" or "as of" within 20 characters, with no other date in between, is skipped. If there is none, the status is `unreadable`. Amended 2026-12-20 under P§9, before any S2 outcome (reason in STATE.md);
    - `exhibit_head` keeps the first 5,000 characters of that text, so the rule can be re-run without a new download.
-3. **Facts.** `https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`, tags in §5.20. Member CIKs only, as in F7.1. A 404 means the company has no XBRL facts: it is logged `ok` with note `404 no data`.
+3. **Facts.** `https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`, tags in §5.20. Member CIKs only, as in F7.1. A 404 means the company has no XBRL facts: it is logged `empty` with note `404 no data` (§10.4).
 
 ### F8. Export
 - Recreate `research.duckdb` from scratch:
@@ -519,6 +519,21 @@ H-V (§6.1), H-S1 (§6.2), E1 and E3 (§6.3), E2 (§6.4), then `holm` and `resul
 - **Charts.** Figure-building functions are plain functions, tested without Streamlit.
 
 ---
+
+## 10. Review rules (owner, 2026-12-21)
+
+From the M1 code review (`claude/CODE_REVIEW_M1_d960af4.md` in the project). Every task follows them, and `docs/v2/REVIEW.md` checks them.
+
+1. **No clock.** No `date.today()` chooses a data date. `datetime.now()` only for log timestamps. `--end` defaults to 2026-04-30. Test: a source scan.
+2. **Failures.** One `job_log` row per unit, with status `ok`, `empty` or `error`. A job that ends with any `error` unit exits non-zero, after it has tried the other units. A database write error raises. No `except` returns an empty result. Test: a fake GET that returns 500.
+3. **Retries.** `http` retries 429, 5xx and network errors with backoff, honours `Retry-After`, uses a retry budget set in `config.py`, and raises when the budget is spent. Every attempt is an `http_log` row.
+4. **Reruns.** The contract listing uses `status=inactive` only. A rerun requests every unit that is not `ok`, including `empty` ones. A 200 with zero rows, or zero listed contracts, is `empty`, never `ok`. `checks gaps` lists `empty` and `error` units.
+5. **Missing values.** A stored non-NULL value is never overwritten with NULL. Missing input gives NULL plus a status, never 0, a constant or a forward fill. No `fillna` under `v2/`.
+6. **Timing.** `option_iv`, `smile_fit`, `surface_feature`, `coverage` and `panel_day` are built twice in a test: once from the full fixture and once with every row after a date t removed. Rows dated t or earlier must match.
+7. **Purge and gap.** Units are sessions, not calendar days. `src/model.py` PurgedKFold is not used. Label lengths: H-V 5 and 21 sessions, H-S1 5. H-S1 gap: 6 sessions. A test checks `PURGE_SESSIONS ≥ FORWARD_SESSIONS`, and `research/splits.py` uses `FORWARD_SESSIONS`. If that test fails on Stage 0 code, stop (§7.4).
+8. **Tests and DDL.** Tests set no environment variables or keys. DDL lives only in `v2/sql/*.sql`. `python -m pytest -q` passes with an empty environment.
+
+Holdout in raw: no download stores a row dated after 2026-04-30 (§0.4 rule 3). Rates rows after that date are dropped before storing. A filing or document is stored only with an acceptance date on or before 2026-04-30, and a fact only with a filed date on or before it. Events keep day 0 on or before 2026-04-29 (P§6.1). Contract listing metadata (expiry dates) is exempt.
 
 ## Appendix A. Endpoints and response shapes for fixtures
 

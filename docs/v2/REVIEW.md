@@ -31,6 +31,7 @@ Write one line per item: what you compared (file:line against B§ or P§) and th
 8. Credentials. Any path by which an API key or token could reach `http_log`, a printed line, a check file or the GUI.
 9. Scale. Estimate the rows of the real run (symbols × sessions × contracts or filings, from config and RUNBOOK). Flag a step whose time or memory grows badly with them: row-by-row inserts, `executemany` of millions of rows, whole tables loaded into pandas. Give the estimate.
 10. Runbook. Each command in the RUNBOOK sections named in the task line exists with those arguments and does what the section says.
+11. Review rules. Each B§10 rule that the scope touches: held or broken, with file:line.
 
 ## Findings
 - A: gives wrong numbers or rows in the real run, breaks a P§ rule, loses data, leaks a credential, or makes an owner command fail.
@@ -54,7 +55,7 @@ Result: <n> A, <m> B.
 
 ## Checklist
 1. Spec match: ...
-(one line for each of the 10 items)
+(one line for each of the 11 items)
 ~~~
 Keep the file under about 150 lines.
 
