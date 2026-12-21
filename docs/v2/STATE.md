@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Fi is done. Next is S3.Re, then STOP for S3.3.
+- Stage: 3. S3.Re is done: 0 A, 0 B. STOP for S3.3.
 
 ## Last task
-- 2026-12-21: S3.Fi. `surface` widens `--start` and `--end` to whole calendar months, clipped to the option window, and prints that window. A one-day run rebuilds the month's IV rows and drop counts. `http` waits 30 seconds before retrying a timeout or a dropped connection; 429 still waits 60 seconds and a 5xx still has no extra wait. Files: `v2/surface.py`, `v2/http.py`, `v2/config.py`, `tests/test_surface.py`, `tests/test_http.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 356 passed.
+- 2026-12-21: S3.Re. Review of S3.Fg, S3.Fh and S3.Fi against B§4 F7.2, F9, P§0, P§6.3 and RUNBOOK §6.3–6.4. No findings. Files: `docs/v2/reviews/S3.Re.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 356 passed.
 
 ## Next
-- S3.Re [AGENT]: review of S3.Fg, S3.Fh and S3.Fi, then STOP for S3.3.
+- S3.3 [DAN]: run the full downloads in RUNBOOK §6.3. Read `docs/v2/reviews/S3.Re.md` first.
 
 ## Test status
 - 2026-12-21: `python -m pytest -q` — 356 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -207,3 +207,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-20: S3.Fh not done. Skip-by-end-of-word conflicted with the S3.Fc tests. Code was reverted. 352 passed.
 - 2026-12-21 S3.Fh: skip a date when ended/ending/as of ends within 20 characters and no other date lies in between; option gaps show the longest missing run. 354 passed.
 - 2026-12-21 S3.Fi: surface widens to whole calendar months; http waits 30 seconds before retrying a network error. 356 passed.
+- 2026-12-21 S3.Re: review of S3.Fg, S3.Fh and S3.Fi. 0 A, 0 B. 356 passed.
