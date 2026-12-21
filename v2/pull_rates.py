@@ -112,18 +112,25 @@ def _url(year: int) -> str:
 
 
 def _replace_year(con, year: int, rows: list[tuple]) -> int:
-    """Delete this year's dates, then insert the new rows."""
+    """Upsert this year's dates, then drop dates the CSV no longer has."""
+    db.upsert_keep(con, "treasury_curve", ("date", "bill_3m"), ("date",), rows)
     start = date(year, 1, 1)
     end = date(year, 12, 31)
-    con.execute(
-        "DELETE FROM treasury_curve WHERE date BETWEEN ? AND ?",
-        [start, end],
-    )
-    if rows:
-        con.executemany(
-            "INSERT OR REPLACE INTO treasury_curve (date, bill_3m) VALUES (?, ?)",
-            rows,
+    if not rows:
+        con.execute(
+            "DELETE FROM treasury_curve WHERE date BETWEEN ? AND ?",
+            [start, end],
         )
+        return 0
+    dates = [row[0] for row in rows]
+    marks = ", ".join(["?"] * len(dates))
+    con.execute(
+        f"""
+        DELETE FROM treasury_curve
+        WHERE date BETWEEN ? AND ? AND date NOT IN ({marks})
+        """,
+        [start, end, *dates],
+    )
     return len(rows)
 
 

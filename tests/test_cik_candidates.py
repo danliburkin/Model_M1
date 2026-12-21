@@ -220,8 +220,11 @@ def test_main_writes_cik_candidates(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(config, "RAW_DB", raw)
     monkeypatch.setattr(config, "CHECKS_DIR", tmp_path)
     monkeypatch.setattr(sys, "argv", ["v2.checks", "cik-candidates"])
-    monkeypatch.setenv(config.TIINGO_KEY_ENV, KEY)
-    monkeypatch.setenv(config.SEC_USER_AGENT_ENV, AGENT)
+    monkeypatch.setattr(
+        cik_candidates.keys,
+        "read",
+        lambda name: KEY if name == config.TIINGO_KEY_ENV else AGENT,
+    )
     con = db.connect(str(raw))
     db.run_sql_file(con, config.RAW_SCHEMA)
     _sessions(con, [date(2018, 6, 1), date(2018, 6, 4), date(2024, 1, 2)])

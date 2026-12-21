@@ -300,6 +300,36 @@ def test_replace_rows_keeps_null_text_and_one_row_per_key() -> None:
     con.close()
 
 
+def test_upsert_keep_does_not_replace_a_stored_value_with_null() -> None:
+    con = _schema()
+    columns = (
+        "ticker",
+        "date",
+        "adjustment",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "vwap",
+        "trades",
+    )
+    keys = ("ticker", "date", "adjustment")
+    first = ("AAPL", date(2024, 6, 3), "raw", 1.0, 1.0, 1.0, 10.0, 1.0, 1.0, 1)
+    db.upsert_keep(con, "alpaca_stock_bar", columns, keys, [first])
+    blank = ("AAPL", date(2024, 6, 3), "raw", None, None, None, None, None, None, None)
+    db.upsert_keep(con, "alpaca_stock_bar", columns, keys, [blank])
+    row = con.execute(
+        "SELECT close, volume FROM alpaca_stock_bar WHERE ticker = 'AAPL'"
+    ).fetchone()
+    assert row == (10.0, 1.0)
+    newer = ("AAPL", date(2024, 6, 3), "raw", 2.0, 2.0, 2.0, 11.0, 2.0, 2.0, 2)
+    db.upsert_keep(con, "alpaca_stock_bar", columns, keys, [newer])
+    close = con.execute("SELECT close FROM alpaca_stock_bar").fetchone()[0]
+    assert close == 11.0
+    con.close()
+
+
 def test_insert_or_replace_keeps_one_row_per_key() -> None:
     con = _schema()
     first = date(2024, 1, 2)

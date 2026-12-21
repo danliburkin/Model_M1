@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from v2 import config, http, job_units, stock_plan, stock_rows
+from v2 import config, db, http, job_units, stock_plan, stock_rows
 
 
 def pull_batch(con, get, headers: dict, batch: list[tuple], clock, sleep) -> int:
@@ -84,27 +84,50 @@ def _store(con, batch: list[tuple], bars: list[tuple], started, clock) -> int:
 
 
 def replace_segment(con, item: tuple, bars: list[tuple]) -> int:
-    """Delete this segment, then insert its bars. The two statements commit apart."""
+    """Upsert this segment's bars, then drop dates the response no longer has."""
+    own = [row for row in bars if row[0] == item[0] and row[2] == item[2]]
+    db.upsert_keep(
+        con,
+        "alpaca_stock_bar",
+        (
+            "ticker",
+            "date",
+            "adjustment",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "vwap",
+            "trades",
+        ),
+        ("ticker", "date", "adjustment"),
+        own,
+    )
+    _drop_missing_stock(con, item, own)
+    return len(own)
+
+
+def _drop_missing_stock(con, item: tuple, own: list[tuple]) -> None:
+    if not own:
+        con.execute(
+            """
+            DELETE FROM alpaca_stock_bar
+            WHERE ticker = ? AND adjustment = ? AND date BETWEEN ? AND ?
+            """,
+            [item[0], item[2], item[3], item[4]],
+        )
+        return
+    dates = [row[1] for row in own]
+    marks = ", ".join(["?"] * len(dates))
     con.execute(
-        """
+        f"""
         DELETE FROM alpaca_stock_bar
         WHERE ticker = ? AND adjustment = ? AND date BETWEEN ? AND ?
+          AND date NOT IN ({marks})
         """,
-        [item[0], item[2], item[3], item[4]],
+        [item[0], item[2], item[3], item[4], *dates],
     )
-    own = [row for row in bars if row[0] == item[0] and row[2] == item[2]]
-    if own:
-        con.executemany(
-            """
-            INSERT OR REPLACE INTO alpaca_stock_bar (
-                ticker, date, adjustment,
-                open, high, low, close, volume, vwap, trades
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            own,
-        )
-    return len(own)
 
 
 def _log_error(con, batch: list[tuple], started, finished, note: str) -> None:

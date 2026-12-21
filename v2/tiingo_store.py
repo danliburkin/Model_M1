@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from v2 import config, http, job_units, tiingo_plan, tiingo_rows
+from v2 import config, db, http, job_units, tiingo_plan, tiingo_rows
 
 
 def pull_one(con, get, headers: dict, item: tuple, clock, sleep) -> int:
@@ -65,29 +65,54 @@ def _store(con, item: tuple, bars: list[tuple], started, clock) -> int:
 
 
 def replace_segment(con, item: tuple, bars: list[tuple]) -> int:
-    """Delete this segment, then insert its rows. The two statements commit apart."""
+    """Upsert this segment's rows, then drop dates the response no longer has."""
+    own = [row for row in bars if row[0] == item[0] and item[2] <= row[1] <= item[3]]
+    db.upsert_keep(
+        con,
+        "tiingo_daily",
+        (
+            "ticker",
+            "date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "adj_open",
+            "adj_high",
+            "adj_low",
+            "adj_close",
+            "adj_volume",
+            "div_cash",
+            "split_factor",
+        ),
+        ("ticker", "date"),
+        own,
+    )
+    _drop_missing_tiingo(con, item, own)
+    return len(own)
+
+
+def _drop_missing_tiingo(con, item: tuple, own: list[tuple]) -> None:
+    if not own:
+        con.execute(
+            """
+            DELETE FROM tiingo_daily
+            WHERE ticker = ? AND date BETWEEN ? AND ?
+            """,
+            [item[0], item[2], item[3]],
+        )
+        return
+    dates = [row[1] for row in own]
+    marks = ", ".join(["?"] * len(dates))
     con.execute(
-        """
+        f"""
         DELETE FROM tiingo_daily
         WHERE ticker = ? AND date BETWEEN ? AND ?
+          AND date NOT IN ({marks})
         """,
-        [item[0], item[2], item[3]],
+        [item[0], item[2], item[3], *dates],
     )
-    own = [row for row in bars if row[0] == item[0] and item[2] <= row[1] <= item[3]]
-    if own:
-        con.executemany(
-            """
-            INSERT OR REPLACE INTO tiingo_daily (
-                ticker, date,
-                open, high, low, close, volume,
-                adj_open, adj_high, adj_low, adj_close, adj_volume,
-                div_cash, split_factor
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            own,
-        )
-    return len(own)
 
 
 def _log(con, args: str, started, finished, rows_written: int, status: str, note) -> None:

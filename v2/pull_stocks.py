@@ -10,7 +10,6 @@ row is ok with bars is not requested again. Empty and error units are.
 from __future__ import annotations
 
 import argparse
-import os
 import time
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -19,7 +18,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import alias_rows, config, db, job_units, stock_batch, stock_plan, stock_rows
+from v2 import alias_rows, config, db, job_units, keys, stock_batch, stock_plan, stock_rows
 
 
 def _utc_now() -> datetime:
@@ -118,8 +117,8 @@ def main() -> None:
         run(
             con,
             requests.get,
-            os.environ.get(config.ALPACA_KEY_ENV, ""),
-            os.environ.get(config.ALPACA_SECRET_ENV, ""),
+            keys.read(config.ALPACA_KEY_ENV),
+            keys.read(config.ALPACA_SECRET_ENV),
             start,
             end,
             tickers,

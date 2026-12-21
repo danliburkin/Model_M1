@@ -81,3 +81,14 @@ def test_replace_segment_can_update_a_key_it_just_deleted() -> None:
         "SELECT date, close FROM alpaca_stock_bar ORDER BY date"
     ).fetchall()
     assert found == [(date(2024, 6, 3), 7)]
+
+
+def test_a_refetch_with_a_null_field_keeps_the_stored_value() -> None:
+    con = _con()
+    item = ("AAPL", "AAPL", "raw", date(2024, 6, 3), date(2024, 6, 4))
+    first = ("AAPL", date(2024, 6, 3), "raw", 1, 1, 1, 10, 1, 1, 1)
+    stock_batch.replace_segment(con, item, [first])
+    blank = ("AAPL", date(2024, 6, 3), "raw", None, None, None, None, None, None, None)
+    stock_batch.replace_segment(con, item, [blank])
+    close = con.execute("SELECT close FROM alpaca_stock_bar").fetchone()[0]
+    assert close == 10

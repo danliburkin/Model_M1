@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from v2 import config, http, job_units, option_expiry, option_rows, stock_rows
+from v2 import config, http, job_units, option_expiry, option_rows, option_store, stock_rows
 
 
 def pull_pair(
@@ -24,7 +24,9 @@ def pull_pair(
         contracts, bars = _fetch(
             con, get, headers, underlying, expiry, start, end, clock, sleep
         )
-        count = replace_pair(con, underlying, expiry, start, end, contracts, bars)
+        count = option_store.replace_pair(
+            con, underlying, expiry, start, end, contracts, bars
+        )
         status = job_units.row_status(count)
         _log(con, underlying, expiry, start, end, started, clock(), count, status, None)
         return count
@@ -35,12 +37,8 @@ def pull_pair(
 
 
 def replace_pair(con, underlying, expiry, start, end, contracts: list, bars: list) -> int:
-    """Delete this pair's bars in the window, then insert contracts and bars."""
-    _delete_window(con, underlying, expiry, start, end, contracts)
-    _insert_contracts(con, contracts)
-    _drop_unused(con, underlying, expiry, contracts)
-    _insert_bars(con, bars)
-    return len(bars)
+    """Upsert contracts and bars, then drop window bars the response no longer has."""
+    return option_store.replace_pair(con, underlying, expiry, start, end, contracts, bars)
 
 
 def _fetch(con, get, headers, underlying, expiry, start, end, clock, sleep):
@@ -112,69 +110,6 @@ def _get(con, get, headers, url: str, params: dict, clock, sleep):
         get=get,
         sleep=sleep,
         clock=clock,
-    )
-
-
-def _delete_window(con, underlying, expiry, start, end, contracts: list) -> None:
-    # DuckDB 1.1.3 commits each statement, so the next INSERT can reuse a key.
-    con.execute(
-        """
-        DELETE FROM option_bar
-        WHERE date BETWEEN ? AND ?
-          AND contract IN (
-            SELECT contract FROM option_contract
-            WHERE underlying = ? AND expiry = ?
-          )
-        """,
-        [start, end, underlying, expiry],
-    )
-    rows = [(row[0], start, end) for row in contracts]
-    if rows:
-        con.executemany(
-            "DELETE FROM option_bar WHERE contract = ? AND date BETWEEN ? AND ?",
-            rows,
-        )
-
-
-def _drop_unused(con, underlying: str, expiry: date, contracts: list) -> None:
-    keep = [row[0] for row in contracts] or [""]
-    marks = ", ".join(["?"] * len(keep))
-    con.execute(
-        f"""
-        DELETE FROM option_contract
-        WHERE underlying = ? AND expiry = ?
-          AND contract NOT IN ({marks})
-          AND contract NOT IN (SELECT DISTINCT contract FROM option_bar)
-        """,
-        [underlying, expiry, *keep],
-    )
-
-
-def _insert_contracts(con, contracts: list) -> None:
-    if not contracts:
-        return
-    con.executemany(
-        """
-        INSERT OR REPLACE INTO option_contract (
-            contract, underlying, expiry, type, strike, root_symbol,
-            size, kept, drop_reason
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        contracts,
-    )
-
-
-def _insert_bars(con, bars: list) -> None:
-    if not bars:
-        return
-    con.executemany(
-        """
-        INSERT OR REPLACE INTO option_bar
-        (contract, date, open, high, low, close, volume, vwap, trades)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        bars,
     )
 
 

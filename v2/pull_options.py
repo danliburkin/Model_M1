@@ -11,7 +11,6 @@ The member symbol is the underlying. This job does not read ticker_alias.
 from __future__ import annotations
 
 import argparse
-import os
 import time
 from datetime import date, datetime, timezone
 
@@ -19,7 +18,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import config, db, job_units, option_batch, option_expiry, stock_plan
+from v2 import config, db, job_units, keys, option_batch, option_expiry, stock_plan
 
 
 def _utc_now() -> datetime:
@@ -114,8 +113,8 @@ def main() -> None:
         run(
             con,
             requests.get,
-            os.environ.get(config.ALPACA_KEY_ENV, ""),
-            os.environ.get(config.ALPACA_SECRET_ENV, ""),
+            keys.read(config.ALPACA_KEY_ENV),
+            keys.read(config.ALPACA_SECRET_ENV),
             start,
             end,
             tickers,

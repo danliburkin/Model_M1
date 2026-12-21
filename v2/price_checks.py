@@ -8,7 +8,6 @@ that day. CELG is requested for the whole of 2019.
 
 from __future__ import annotations
 
-import os
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -17,7 +16,7 @@ import requests
 from dotenv import load_dotenv
 from exchange_calendars import get_calendar
 
-from v2 import config, db, price_fetch, price_report, price_rules, pull_stocks, pull_tiingo
+from v2 import config, db, keys, price_fetch, price_report, price_rules, pull_stocks, pull_tiingo
 
 
 def _utc_now() -> datetime:
@@ -161,9 +160,9 @@ def run_cli() -> None:
         write_prices(
             con,
             requests.get,
-            os.environ.get(config.ALPACA_KEY_ENV, ""),
-            os.environ.get(config.ALPACA_SECRET_ENV, ""),
-            os.environ.get(config.TIINGO_KEY_ENV, ""),
+            keys.read(config.ALPACA_KEY_ENV),
+            keys.read(config.ALPACA_SECRET_ENV),
+            keys.read(config.TIINGO_KEY_ENV),
         )
     finally:
         con.close()

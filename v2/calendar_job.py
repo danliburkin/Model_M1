@@ -66,7 +66,7 @@ def run(con: duckdb.DuckDBPyConnection, clock=_utc_now) -> int:
 
 
 def _stage(con: duckdb.DuckDBPyConnection, dates: list[date]) -> None:
-    con.execute("CREATE TEMP TABLE IF NOT EXISTS _session_date (date DATE)")
+    db.run_sql_file(con, config.SESSION_STAGE_SQL)
     con.execute("DELETE FROM _session_date")
     con.executemany("INSERT INTO _session_date VALUES (?)", [(day,) for day in dates])
 
@@ -80,12 +80,15 @@ def _replace(con: duckdb.DuckDBPyConnection) -> None:
     )
     con.execute(
         """
-        INSERT OR REPLACE INTO session (date, prev_date, next_date)
+        INSERT INTO session (date, prev_date, next_date)
         SELECT
             date,
             LAG(date) OVER (ORDER BY date),
             LEAD(date) OVER (ORDER BY date)
         FROM _session_date
+        ON CONFLICT (date) DO UPDATE SET
+            prev_date = excluded.prev_date,
+            next_date = excluded.next_date
         """
     )
 

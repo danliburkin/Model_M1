@@ -477,9 +477,12 @@ def test_prices_command_calls_run_cli(monkeypatch) -> None:
 def test_run_cli_reads_keys_from_the_environment(monkeypatch) -> None:
     seen = {}
     monkeypatch.setattr(price_checks, "load_dotenv", lambda path: seen.setdefault("dotenv", path))
-    monkeypatch.setenv(config.ALPACA_KEY_ENV, "key-a")
-    monkeypatch.setenv(config.ALPACA_SECRET_ENV, "key-b")
-    monkeypatch.setenv(config.TIINGO_KEY_ENV, "key-c")
+    values = {
+        config.ALPACA_KEY_ENV: "key-a",
+        config.ALPACA_SECRET_ENV: "key-b",
+        config.TIINGO_KEY_ENV: "key-c",
+    }
+    monkeypatch.setattr(price_checks.keys, "read", lambda name: values.get(name, ""))
     connection = db.connect(":memory:")
     monkeypatch.setattr(price_checks.db, "connect", lambda name: connection)
 

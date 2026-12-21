@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. The S3.3 downloads run in the lab (started 2026-12-21 22:00). Meanwhile the builder builds S3.Fm to S3.Fp and review S3.Rf, then STOP for S3.3.
+- Stage: 3. The S3.3 downloads run in the lab (started 2026-12-21 22:00). Meanwhile the builder builds S3.Fn to S3.Fp and review S3.Rf, then STOP for S3.3.
 
 ## Last task
-- 2026-12-21: S3.Fl. `http` retries 429, 5xx and network errors with exponential backoff. `Retry-After` seconds replace that wait. The call raises when 4 tries or 180 s of retry wait are spent. Every attempt is still an `http_log` row. Files: `v2/http.py`, `v2/http_retry.py`, `v2/http_url.py`, `v2/http_body.py`, `v2/config.py`, `tests/test_http.py`, `tests/test_http_retry.py`, `tests/test_http_url.py`, `tests/test_http_body.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 381 passed.
+- 2026-12-21: S3.Fm. Raw provider writes upsert with COALESCE, so a refetch NULL keeps the stored value. Dates or accessions missing from the new payload are still dropped. `keys.read` is the key reader; tests patch it and set no environment variables. A source scan fails on `date.today`, on `datetime.now` outside log clocks, on fill or forward fill under `v2/`, and on DDL outside `v2/sql`. Files: `v2/db.py`, `v2/keys.py`, `v2/config.py`, `v2/sql/session_stage.sql`, `v2/calendar_job.py`, `v2/stock_batch.py`, `v2/tiingo_store.py`, `v2/option_batch.py`, `v2/option_store.py`, `v2/sec_store.py`, `v2/pull_rates.py`, `v2/ciks.py`, `v2/members.py`, `v2/pull_stocks.py`, `v2/pull_options.py`, `v2/pull_tiingo.py`, `v2/pull_sec.py`, `v2/cik_candidates.py`, `v2/price_checks.py`, `tests/test_db.py`, `tests/test_stock_batch.py`, `tests/test_sec_store.py`, `tests/test_keys.py`, `tests/test_option_store.py`, `tests/test_source_scan.py`, `tests/test_cik_candidates.py`, `tests/test_price_checks.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 391 passed.
 
 ## Next
-- S3.Fm [AGENT]: values, clock and test hygiene (B§10.1, B§10.5, B§10.8).
+- S3.Fn [AGENT]: timing tests (B§10.6).
 
 ## Test status
-- 2026-12-21: `python -m pytest -q` — 381 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-21: `python -m pytest -q` — 391 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -140,6 +140,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Fj: `rate_rows` still parses a holdout date and its `3 Mo` cell, then drops the row, so a bad holdout cell still raises `format differs`. A 2026 pull can store 2026-04-30 and skip later dates. `write_document` stores nothing when the first 8 header digits are a date after `LAST_INCLUDED_DATE`; a missing or unreadable header is still stored. Filings already drop a filing date or acceptance date on or after the holdout; facts already drop a filed date on or after it. The S2.2 test that kept a holdout rate encoded the superseded rule and now expects the drop. Option expiry dates stay stored.
 - S3.Fk: download jobs are `pull_stocks`, `pull_tiingo`, `pull_options`, `pull_rates` and `pull_sec`. Resume reads the latest `job_log` row for that job and args. Only `ok` with `rows_written` > 0 and a note other than `404 no data` is skipped. An older `ok` row with 0 rows counts as `empty`. A 200 that writes zero rows is `empty`. A 404 is `empty` with note `404 no data` for SEC and Tiingo. Tiingo still prints each 404 member ticker. After any `error` unit the job tries the remaining units, then raises `RuntimeError` (`N <job> units failed`), so `python -m` exits non-zero. The original error text stays in `job_log.note`. A database write error still raises. `checks gaps` adds section Empty and error units from `v2/sql/gap_units.sql`. `checks sec` lists a 404 when the latest row is `empty` or an older `ok` with that note. `calendar_job`, `members` and `ciks` still log one `ok` or `error` row per run. The S3.Fb lines that logged an SEC 404 as `ok`, a Tiingo 404 as `error` with note `404`, and that skipped a Tiingo empty response, are superseded. The S3.Fd line that logged a 0-row stock segment as `ok` is superseded.
 - S3.Fl: `HTTP_MAX_TRIES` stays 4. Backoff wait after try n is `min(HTTP_BACKOFF_CAP_S, HTTP_BACKOFF_BASE_S * 2^(n-1))`, with base 30 s and cap 60 s, so the waits are 30, 60, 60. `Retry-After` is a non-negative number of seconds, header name case-insensitive; that wait replaces backoff and is not capped at 60. A missing header, a negative value, or an HTTP-date uses backoff. The wait budget `HTTP_RETRY_WAIT_S` is 180 and counts only retry sleeps, not pace sleeps. A wait that would push the sum over 180 raises `retry budget spent` and does not sleep. After the fourth failed try the call raises even if wait budget remains. The next try still obeys `pace_s`. `HTTP_WAIT_429_S` and `HTTP_WAIT_NETWORK_S` are removed. The S0.5 line that waited 60 s on 429, and the S3.Fi line that waited 30 s on every network retry, are superseded. The S0.5 and S3.Fi tests that encoded those waits now expect backoff or `Retry-After`.
+- S3.Fm: raw provider tables upsert with `db.upsert_keep`. A NULL incoming field keeps the stored value; a non-NULL incoming field replaces it. A refetch still drops a date, accession or fact key that the new payload does not contain, and an empty payload still clears that unit. `option_contract.kept` and `drop_reason`, and `sec_document.parse_status`, are written even when the new value is NULL, because NULL there is a kept contract or a readable document. `session.prev_date` and `session.next_date` are recomputed each calendar run, including the first and last NULL. `cik_map`, `member_day` and `ticker_alias` still delete the table, then insert. `db.replace_rows` and `export.sql` stay `INSERT OR REPLACE`: research tables are rebuilt, and a computed NULL is the new value. `keys.read` returns `os.environ.get`. `main()` still loads dotenv. Tests patch `keys.read`. The calendar temp table is created from `v2/sql/session_stage.sql`.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -165,6 +166,8 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - PLAN S3.Fb logged a Tiingo 404 as `error` with note `404` and exited 0. PLAN S3.Fk logs that 404 as `empty` with note `404 no data`.
 - BUILD §10.3 names backoff, `Retry-After` and a retry budget, and does not name the base, cap or total wait. S3.Fl sets 30 s, 60 s and 180 s.
 - S0.5 waited 60 s on every 429, and a 5xx had no extra wait. S3.Fl waits `Retry-After` when that header is a number of seconds, otherwise backoff, for 429, 5xx and network errors.
+- BUILD F3.5 and AGENTS.md say every write is `INSERT OR REPLACE`. PLAN S3.Fm and B§10.5 upsert raw provider rows with COALESCE, so a stored non-NULL value is not replaced with NULL.
+- B§10.5 does not name columns whose NULL is a status. S3.Fm still writes NULL `drop_reason`, `parse_status`, `prev_date` and `next_date`.
 
 ## Open problems and questions for the owner
 - 2026-12-21: the S3.Fh question is answered (choice B) and implemented; see Decisions.
@@ -221,3 +224,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-21 S3.Fj: rates and documents drop a row dated after 2026-04-30; 2026 rates move to S3.4. 361 passed.
 - 2026-12-21 S3.Fk: download units log ok, empty or error; a rerun requests every unit that is not ok; a job with an error unit exits non-zero. 370 passed.
 - 2026-12-21 S3.Fl: http retries with exponential backoff, honours Retry-After seconds, and raises when the try or wait budget is spent. 381 passed.
+- 2026-12-21 S3.Fm: raw upserts keep a stored value when a refetch field is NULL; source scan covers the clock, fill and DDL rules. 391 passed.

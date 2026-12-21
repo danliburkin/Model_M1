@@ -79,7 +79,7 @@ def _replace(con: duckdb.DuckDBPyConnection) -> None:
     con.execute("DELETE FROM member_day")
     con.execute(
         """
-        INSERT OR REPLACE INTO member_day (date, ticker)
+        INSERT INTO member_day (date, ticker)
         SELECT date, ticker FROM _member_frame
         """
     )

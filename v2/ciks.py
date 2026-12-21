@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,7 +11,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import cik_rows, config, db, http
+from v2 import cik_rows, config, db, http, keys
 
 
 def _utc_now() -> datetime:
@@ -33,7 +32,7 @@ def write_map(con: duckdb.DuckDBPyConnection, rows: list[tuple]) -> int:
     if rows:
         con.executemany(
             """
-            INSERT OR REPLACE INTO cik_map (
+            INSERT INTO cik_map (
                 ticker, valid_from, valid_to, cik, company, origin
             )
             VALUES (?, ?, ?, ?, ?, ?)
@@ -132,7 +131,7 @@ def main() -> None:
     load_dotenv(config.ROOT / ".env")
     con = db.connect("raw")
     try:
-        run(con, requests.get, os.environ.get(config.SEC_USER_AGENT_ENV, ""))
+        run(con, requests.get, keys.read(config.SEC_USER_AGENT_ENV))
     finally:
         con.close()
 

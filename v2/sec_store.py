@@ -4,51 +4,67 @@ from __future__ import annotations
 
 from datetime import date
 
-from v2 import config, job_units
+from v2 import config, db, job_units
 
 JOB = "pull_sec"
+FILING_COLUMNS = (
+    "accession",
+    "cik",
+    "form",
+    "items",
+    "filing_date",
+    "report_date",
+    "acceptance_json",
+    "primary_document",
+)
+FACT_COLUMNS = (
+    "cik",
+    "tag",
+    "unit",
+    "start_date",
+    "end_date",
+    "accession",
+    "value",
+    "fy",
+    "fp",
+    "form",
+    "filed",
+)
+DOCUMENT_COLUMNS = (
+    "accession",
+    "acceptance_header",
+    "exhibit_type",
+    "release_date",
+    "exhibit_head",
+    "parse_status",
+)
 
 
 def replace_filings(con, cik: int, filings: list[tuple], periodic: list[tuple]) -> int:
-    """Delete this CIK's filings, then insert the new rows."""
-    con.execute("DELETE FROM sec_filing WHERE cik = ?", [cik])
-    con.execute("DELETE FROM sec_periodic WHERE cik = ?", [cik])
-    if filings:
-        con.executemany(
-            """
-            INSERT OR REPLACE INTO sec_filing (
-                accession, cik, form, items, filing_date, report_date,
-                acceptance_json, primary_document
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            filings,
-        )
-    if periodic:
-        con.executemany(
-            """
-            INSERT OR REPLACE INTO sec_periodic (cik, accession, form, filing_date)
-            VALUES (?, ?, ?, ?)
-            """,
-            periodic,
-        )
+    """Upsert this CIK's filings, then drop accessions the response no longer has."""
+    db.upsert_keep(con, "sec_filing", FILING_COLUMNS, ("accession",), filings)
+    db.upsert_keep(
+        con,
+        "sec_periodic",
+        ("cik", "accession", "form", "filing_date"),
+        ("cik", "accession"),
+        periodic,
+    )
+    _drop_missing(con, "sec_filing", cik, [row[0] for row in filings])
+    _drop_missing(con, "sec_periodic", cik, [row[1] for row in periodic])
     return len(filings) + len(periodic)
 
 
 def replace_facts(con, cik: int, rows: list[tuple]) -> int:
-    """Delete this CIK's facts, then insert the new rows."""
-    con.execute("DELETE FROM sec_fact WHERE cik = ?", [cik])
-    if rows:
-        con.executemany(
-            """
-            INSERT OR REPLACE INTO sec_fact (
-                cik, tag, unit, start_date, end_date, accession,
-                value, fy, fp, form, filed
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            rows,
-        )
+    """Upsert this CIK's facts, then drop keys the response no longer has."""
+    db.upsert_keep(
+        con,
+        "sec_fact",
+        FACT_COLUMNS,
+        ("cik", "tag", "unit", "start_date", "end_date", "accession"),
+        rows,
+    )
+    _drop_missing_facts(con, cik, rows)
     return len(rows)
 
 
@@ -57,17 +73,51 @@ def write_document(con, accession: str, parsed: tuple) -> int:
     header, exhibit, released, status, head = parsed
     if _after_last_included(header):
         return 0
-    con.execute(
-        """
-        INSERT OR REPLACE INTO sec_document (
-            accession, acceptance_header, exhibit_type, release_date,
-            exhibit_head, parse_status
-        )
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        [accession, header, exhibit, released, head, status],
+    db.upsert_keep(
+        con,
+        "sec_document",
+        DOCUMENT_COLUMNS,
+        ("accession",),
+        [(accession, header, exhibit, released, head, status)],
+        replace=("parse_status",),
     )
     return 1
+
+
+def _drop_missing(con, table: str, cik: int, accessions: list[str]) -> None:
+    if not accessions:
+        con.execute(f"DELETE FROM {table} WHERE cik = ?", [cik])
+        return
+    marks = ", ".join(["?"] * len(accessions))
+    con.execute(
+        f"DELETE FROM {table} WHERE cik = ? AND accession NOT IN ({marks})",
+        [cik, *accessions],
+    )
+
+
+def _drop_missing_facts(con, cik: int, rows: list[tuple]) -> None:
+    if not rows:
+        con.execute("DELETE FROM sec_fact WHERE cik = ?", [cik])
+        return
+    wanted = {(row[1], row[2], row[3], row[4], row[5]) for row in rows}
+    found = con.execute(
+        """
+        SELECT tag, unit, start_date, end_date, accession
+        FROM sec_fact
+        WHERE cik = ?
+        """,
+        [cik],
+    ).fetchall()
+    drop = [item for item in found if tuple(item) not in wanted]
+    if drop:
+        con.executemany(
+            """
+            DELETE FROM sec_fact
+            WHERE cik = ? AND tag = ? AND unit = ?
+              AND start_date = ? AND end_date = ? AND accession = ?
+            """,
+            [(cik, *item) for item in drop],
+        )
 
 
 def _after_last_included(header) -> bool:

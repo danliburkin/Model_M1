@@ -6,7 +6,6 @@ membership ranges, Tiingo's meta name and dates, and SEC lookup matches.
 
 from __future__ import annotations
 
-import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,7 +15,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import cik_names, ciks, config, db, http, pull_tiingo
+from v2 import cik_names, ciks, config, db, http, keys, pull_tiingo
 
 
 def _utc_now() -> datetime:
@@ -88,8 +87,8 @@ def run_cli() -> None:
         write_candidates(
             con,
             requests.get,
-            os.environ.get(config.TIINGO_KEY_ENV, ""),
-            os.environ.get(config.SEC_USER_AGENT_ENV, ""),
+            keys.read(config.TIINGO_KEY_ENV),
+            keys.read(config.SEC_USER_AGENT_ENV),
         )
     finally:
         con.close()

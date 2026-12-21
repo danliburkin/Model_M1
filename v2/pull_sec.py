@@ -8,7 +8,6 @@ is ok with rows is skipped. Each job prints how many it will request.
 from __future__ import annotations
 
 import argparse
-import os
 import time
 from datetime import datetime, timezone
 
@@ -16,7 +15,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import config, db, http, job_units, sec_documents, sec_facts, sec_filings, sec_scope, sec_store
+from v2 import config, db, http, job_units, keys, sec_documents, sec_facts, sec_filings, sec_scope, sec_store
 
 PARTS = ("filings", "documents", "facts")
 
@@ -186,7 +185,7 @@ def main() -> None:
     load_dotenv(config.ROOT / ".env")
     con = db.connect("raw")
     try:
-        run(con, requests.get, os.environ.get(config.SEC_USER_AGENT_ENV, ""), part)
+        run(con, requests.get, keys.read(config.SEC_USER_AGENT_ENV), part)
     finally:
         con.close()
 

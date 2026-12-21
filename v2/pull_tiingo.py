@@ -9,7 +9,6 @@ not requested again. Empty and error units are.
 from __future__ import annotations
 
 import argparse
-import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,7 +17,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import alias_rows, config, db, job_units, tiingo_plan, tiingo_store
+from v2 import alias_rows, config, db, job_units, keys, tiingo_plan, tiingo_store
 
 
 def _utc_now() -> datetime:
@@ -126,7 +125,7 @@ def main() -> None:
         run(
             con,
             requests.get,
-            os.environ.get(config.TIINGO_KEY_ENV, ""),
+            keys.read(config.TIINGO_KEY_ENV),
             tickers,
             config.TICKER_ALIAS,
         )

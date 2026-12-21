@@ -51,6 +51,51 @@ def replace_rows(
     con.unregister(registered)
 
 
+def upsert_keep(
+    con: duckdb.DuckDBPyConnection,
+    table: str,
+    columns: tuple[str, ...],
+    keys: tuple[str, ...],
+    rows: list,
+    replace: tuple[str, ...] = (),
+) -> None:
+    """Insert rows. On a key clash, a NULL does not replace a stored value.
+
+    Columns named in replace are written even when the new value is NULL.
+    Empty rows write nothing.
+    """
+    if not rows:
+        return
+    names = ", ".join(columns)
+    marks = ", ".join(["?"] * len(columns))
+    conflict = ", ".join(keys)
+    updates = _keep_updates(table, columns, keys, replace)
+    sql = (
+        f"INSERT INTO {table} ({names}) VALUES ({marks}) "
+        f"ON CONFLICT ({conflict}) DO UPDATE SET {updates}"
+    )
+    con.executemany(sql, rows)
+
+
+def _keep_updates(
+    table: str,
+    columns: tuple[str, ...],
+    keys: tuple[str, ...],
+    replace: tuple[str, ...],
+) -> str:
+    parts = []
+    for name in columns:
+        if name in keys:
+            continue
+        if name in replace:
+            parts.append(f"{name} = excluded.{name}")
+        else:
+            parts.append(f"{name} = COALESCE(excluded.{name}, {table}.{name})")
+    if not parts:
+        raise RuntimeError(f"{table} upsert has no columns to update")
+    return ", ".join(parts)
+
+
 def _path(name: str) -> Path:
     if name == "raw":
         return config.RAW_DB
