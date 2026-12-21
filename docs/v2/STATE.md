@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. Owner plan 2026-12-21: S3.3 downloads (owner, without the 2026 rates), then S3.Fj to S3.Fo and review S3.Rf, then S3.4.
+- Stage: 3. The S3.3 downloads run in the lab (started 2026-12-21 22:00). Meanwhile the builder builds S3.Fj to S3.Fp and review S3.Rf, then STOP for S3.3.
 
 ## Last task
 - 2026-12-21: S3.Re. Review of S3.Fg, S3.Fh and S3.Fi against B§4 F7.2, F9, P§0, P§6.3 and RUNBOOK §6.3–6.4. No findings. Files: `docs/v2/reviews/S3.Re.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 356 passed.
 
 ## Next
-- S3.3 [DAN]: full downloads, except the 2026 rates.
+- S3.Fj [AGENT]: holdout in raw rates (owner message 2026-12-21, items 1 and 4).
 
 ## Test status
 - 2026-12-21: `python -m pytest -q` — 356 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -136,6 +136,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Fi: `surface.run` widens start to the first day of its month and end to the last day of its month, then clips to `OPTION_START`..`OPTION_END`. January 2024 therefore starts on 2024-01-02. A window that does not overlap the option window raises. `main` prints `start=YYYY-MM-DD end=YYYY-MM-DD` after that widening. A network retry sleeps `HTTP_WAIT_NETWORK_S` (30), and the next try still obeys `pace_s`, so the gap is the longer of the two. There is no wait after the fourth failed try. 429 still waits 60 seconds. A 5xx still has no extra wait. The S3.Fb line that retried a network error with no extra wait, and the S3.Ff line that clipped each month to `--start` and `--end`, are superseded.
 - 2026-12-21 (owner): the M1 code review (`claude/CODE_REVIEW_M1_d960af4.md`) adds the B§10 review rules and the raw holdout rules. Claude's audit of v2 at `e38d1b8`: held: 10.1 (`datetime.now` only for log times; `--end` defaults to 2026-04-30), the 10.4 contract status `inactive`, 10.5 no `fillna`, 10.8 no DDL outside `v2/sql`, and the holdout cut in stocks, options, Tiingo, filings and facts. Gaps: rates store rows after 2026-04-30 in raw; no `empty` status and Tiingo exits 0 after an error (10.2, 10.4); no backoff, `Retry-After` or budget (10.3); `INSERT OR REPLACE` can write NULL over a value (10.5); no timing tests (10.6); `research/splits.py` uses a literal 5 (10.7); two tests set fake keys with `monkeypatch.setenv` (10.8). Tasks S3.Fj to S3.Fo and review S3.Rf.
 - 2026-12-21 (owner): S3.3 is split. S3.3 runs the downloads now, without the 2026 rates; S3.4 holds the 2026 rates pull, the alias and reused work, export and the commit. Reason: raw rates must not store holdout rows (B§0.4 rule 3), and S3.Fj, which fixes that, is built after the downloads. The other rule changes do not change the downloaded data: they change statuses, retries and tests.
+- 2026-12-21 (owner): the builder tasks S3.Fj to S3.Fp and review S3.Rf run in the workshop while the S3.3 downloads run in the lab at `efc2c2a`. The lab does not pull, commit or run anything else until the downloads end, so every job of the run uses the same code. S3.Fp added: export applies the raw schema before attaching raw read-only, because the export failed on the lab's raw database without `sec_document.exhibit_head`.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
