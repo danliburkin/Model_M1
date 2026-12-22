@@ -629,7 +629,7 @@ def test_progress_lines_match_stored_sec_rows(capsys) -> None:
     fact_lines = capsys.readouterr().out.splitlines()
     assert "facts ciks=1" in fact_lines
     fact_unit = [line for line in fact_lines if " UTC pull_sec " in line][0]
-    assert "received 5 facts" in fact_unit
+    assert "received 6 facts" in fact_unit
     assert "wrote sec_fact 4" in fact_unit
     assert "dropped 1 holdout" in fact_unit
     assert con.execute("SELECT COUNT(*) FROM sec_fact").fetchone()[0] == 4
@@ -642,6 +642,75 @@ def test_progress_lines_match_stored_sec_rows(capsys) -> None:
     assert all("wrote sec_document 1" in line for line in doc_units)
     assert con.execute("SELECT COUNT(*) FROM sec_document").fetchone()[0] == 2
     assert doc_lines[-1].startswith("pull_sec end ok=2 empty=0 error=0")
+
+
+def test_progress_deleted_count_matches_sec_rows_removed(capsys) -> None:
+    con = _con()
+    _run(con, FakeGet(_pages()), "filings")
+    capsys.readouterr()
+    con.execute(
+        """
+        INSERT INTO sec_filing (accession, cik, form)
+        VALUES ('EXTRA-FILING', ?, '8-K')
+        """,
+        [CIK],
+    )
+    con.execute(
+        """
+        INSERT INTO sec_periodic (cik, accession, form, filing_date)
+        VALUES (?, 'EXTRA-PERIODIC', '10-Q', '2024-02-02')
+        """,
+        [CIK],
+    )
+    before_f = {row[0] for row in con.execute("SELECT accession FROM sec_filing").fetchall()}
+    before_p = {
+        row for row in con.execute("SELECT cik, accession FROM sec_periodic").fetchall()
+    }
+    con.execute("DELETE FROM job_log")
+    _run(con, FakeGet(_pages()), "filings")
+    after_f = {row[0] for row in con.execute("SELECT accession FROM sec_filing").fetchall()}
+    after_p = {
+        row for row in con.execute("SELECT cik, accession FROM sec_periodic").fetchall()
+    }
+    gone_f = len(before_f - after_f)
+    gone_p = len(before_p - after_p)
+    filing_unit = [
+        line for line in capsys.readouterr().out.splitlines() if " UTC pull_sec " in line
+    ][0]
+    assert f"deleted sec_filing {gone_f}, sec_periodic {gone_p}" in filing_unit
+    assert gone_f == 1
+    assert gone_p == 1
+
+    _run(con, FakeGet(_pages()), "facts")
+    capsys.readouterr()
+    con.execute(
+        """
+        INSERT INTO sec_fact (
+            cik, tag, unit, start_date, end_date, accession, value, filed
+        ) VALUES (?, 'Revenues', 'USD', '2020-01-01', '2020-03-31', 'EXTRA-FACT', 1, '2020-04-01')
+        """,
+        [CIK],
+    )
+    before = {
+        row
+        for row in con.execute(
+            "SELECT cik, tag, unit, start_date, end_date, accession FROM sec_fact"
+        ).fetchall()
+    }
+    con.execute("DELETE FROM job_log")
+    _run(con, FakeGet(_pages()), "facts")
+    after = {
+        row
+        for row in con.execute(
+            "SELECT cik, tag, unit, start_date, end_date, accession FROM sec_fact"
+        ).fetchall()
+    }
+    gone = len(before - after)
+    fact_unit = [
+        line for line in capsys.readouterr().out.splitlines() if " UTC pull_sec " in line
+    ][0]
+    assert f"deleted sec_fact {gone}" in fact_unit
+    assert gone == 1
 
 
 def test_progress_empty_and_error_sec_units(capsys) -> None:

@@ -56,44 +56,34 @@ def pair_counts(con, underlying, expiry, start, end, contracts: list, bars: list
 
 
 def _delete_missing_bars(con, underlying, expiry, start, end, bars) -> int:
-    wanted = {(row[0], row[1]) for row in bars}
-    found = con.execute(
-        """
-        SELECT contract, date
-        FROM option_bar
+    params = [start, end, underlying, expiry]
+    extra = ""
+    if bars:
+        marks = ", ".join(["(?, ?)"] * len(bars))
+        extra = f" AND (contract, date) NOT IN ({marks})"
+        for row in bars:
+            params.extend([row[0], row[1]])
+    return db.delete_count(
+        con,
+        f"""
+        DELETE FROM option_bar
         WHERE date BETWEEN ? AND ?
           AND contract IN (
             SELECT contract FROM option_contract
             WHERE underlying = ? AND expiry = ?
           )
+          {extra}
         """,
-        [start, end, underlying, expiry],
-    ).fetchall()
-    drop = [pair for pair in found if (pair[0], pair[1]) not in wanted]
-    if drop:
-        con.executemany(
-            "DELETE FROM option_bar WHERE contract = ? AND date = ?",
-            drop,
-        )
-    return len(drop)
+        params,
+    )
 
 
 def _drop_unused(con, underlying: str, expiry: date, contracts: list) -> int:
     keep = [row[0] for row in contracts] or [""]
     marks = ", ".join(["?"] * len(keep))
     params = [underlying, expiry, *keep]
-    deleted = int(
-        con.execute(
-            f"""
-            SELECT COUNT(*) FROM option_contract
-            WHERE underlying = ? AND expiry = ?
-              AND contract NOT IN ({marks})
-              AND contract NOT IN (SELECT DISTINCT contract FROM option_bar)
-            """,
-            params,
-        ).fetchone()[0]
-    )
-    con.execute(
+    return db.delete_count(
+        con,
         f"""
         DELETE FROM option_contract
         WHERE underlying = ? AND expiry = ?
@@ -102,4 +92,3 @@ def _drop_unused(con, underlying: str, expiry: date, contracts: list) -> int:
         """,
         params,
     )
-    return deleted

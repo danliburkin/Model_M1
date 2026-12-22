@@ -90,6 +90,12 @@ def test_fact_filed_on_the_last_included_day_is_kept_and_2026_05_04_is_not() -> 
     assert rows[0][10] == date(2026, 4, 30)
 
 
+def test_parsed_count_includes_every_tag_and_holdout_keeps_stored_tags() -> None:
+    payload = json.loads((FIXTURES / "sec_companyfacts.json").read_text(encoding="utf-8"))
+    assert sec_facts.parsed_count(payload) == 6
+    assert sec_facts.holdout_rows(payload) == 1
+
+
 def test_facts_url_pads_the_cik() -> None:
     assert sec_facts.facts_url(CIK) == (
         "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json"

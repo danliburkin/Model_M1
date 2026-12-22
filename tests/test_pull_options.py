@@ -440,13 +440,77 @@ def test_progress_lines_match_stored_option_rows(capsys) -> None:
     assert len(unit_lines) == 5
     first = unit_lines[0]
     assert "expiry=2025-04-17" in first
-    assert "received 8 contracts, 5 bars" in first
+    assert "received 8 contracts, 4 bars" in first
     assert "wrote option_contract 8, option_bar 2" in first
     assert con.execute("SELECT COUNT(*) FROM option_contract").fetchone()[0] == 8
     assert con.execute("SELECT COUNT(*) FROM option_bar").fetchone()[0] == 2
     assert sum(1 for line in unit_lines if ": empty," in line) == 4
     assert lines[-1].startswith("pull_options end ok=1 empty=4 error=0")
     assert "wrote option_contract 8, option_bar 2" in lines[-1]
+
+
+def test_an_extra_malformed_bar_symbol_does_not_fail_the_pair() -> None:
+    con = _con()
+    bars = _fixture("alpaca_option_bars.json")
+    bars[0]["bars"]["ZZZ250417C00170000"] = [{"o": 1}]
+    fake = FakeGet(_rest(_fixture("alpaca_option_contracts.json") + bars))
+    assert _run(con, fake, ["AAPL"]) == 2
+    status = con.execute(
+        "SELECT status FROM job_log WHERE args LIKE '%expiry=2025-04-17%'"
+    ).fetchone()[0]
+    assert status == "ok"
+    assert con.execute("SELECT COUNT(*) FROM option_bar").fetchone()[0] == 2
+
+
+def test_progress_deleted_count_matches_option_rows_removed(capsys) -> None:
+    con = _con()
+    first = FakeGet(_rest(
+        _fixture("alpaca_option_contracts.json") + _fixture("alpaca_option_bars.json")
+    ))
+    assert _run(con, first, ["AAPL"]) == 2
+    capsys.readouterr()
+    before_c = {
+        row[0] for row in con.execute("SELECT contract FROM option_contract").fetchall()
+    }
+    before_b = {
+        row for row in con.execute("SELECT contract, date FROM option_bar").fetchall()
+    }
+    con.execute("DELETE FROM job_log")
+    put = {
+        "symbol": "AAPL250417P00170000",
+        "expiration_date": "2025-04-17",
+        "root_symbol": "AAPL",
+        "type": "put",
+        "strike_price": "170",
+        "size": "100",
+    }
+    bar = {
+        "bars": {
+            "AAPL250417P00170000": [{
+                "t": "2025-04-16T04:00:00Z",
+                "o": 1, "h": 1, "l": 1, "c": 1, "v": 1, "n": 1, "vw": 1,
+            }]
+        },
+        "next_page_token": None,
+    }
+    second = FakeGet(_rest([
+        {"option_contracts": [put], "next_page_token": None},
+        bar,
+    ]))
+    assert _run(con, second, ["AAPL"]) == 1
+    after_c = {
+        row[0] for row in con.execute("SELECT contract FROM option_contract").fetchall()
+    }
+    after_b = {
+        row for row in con.execute("SELECT contract, date FROM option_bar").fetchall()
+    }
+    gone_c = len(before_c - after_c)
+    gone_b = len(before_b - after_b)
+    lines = capsys.readouterr().out.splitlines()
+    unit = [line for line in lines if "expiry=2025-04-17" in line and " UTC " in line][0]
+    assert f"deleted option_contract {gone_c}, option_bar {gone_b}" in unit
+    assert gone_c == 7
+    assert gone_b == 1
 
 
 def test_progress_error_option_units(capsys) -> None:

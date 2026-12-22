@@ -18,13 +18,13 @@ def facts_url(cik: int) -> str:
 
 
 def parsed_count(payload: object) -> int:
-    """Fact items under the stored tags, before missing-field and holdout filters."""
-    return _walk(payload, False)
+    """Fact items under every tag and unit, before missing-field and holdout filters."""
+    return _walk(payload, False, False)
 
 
 def holdout_rows(payload: object) -> int:
     """Fact items under the stored tags whose filed date is on or after the holdout."""
-    return _walk(payload, True)
+    return _walk(payload, True, True)
 
 
 def rows_from(payload: object, cik: int) -> list[tuple]:
@@ -60,7 +60,7 @@ def fetch_json(con, get, headers: dict, url: str, clock, sleep):
     )
 
 
-def _walk(payload: object, holdout_only: bool) -> int:
+def _walk(payload: object, holdout_only: bool, stored_only: bool) -> int:
     if not isinstance(payload, dict):
         raise RuntimeError("SEC companyfacts JSON is not an object")
     facts = payload.get("facts")
@@ -72,7 +72,9 @@ def _walk(payload: object, holdout_only: bool) -> int:
         if not isinstance(group, dict):
             continue
         for tag, body in group.items():
-            if tag not in wanted or not isinstance(body, dict):
+            if stored_only and tag not in wanted:
+                continue
+            if not isinstance(body, dict):
                 continue
             count += _unit_count(body.get("units"), holdout_only)
     return count

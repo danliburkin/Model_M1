@@ -417,7 +417,12 @@ def test_404_is_logged_and_the_next_symbol_is_requested(tmp_path, capsys) -> Non
         "SELECT COUNT(*) FROM tiingo_daily WHERE ticker = 'CTRP'"
     ).fetchone()[0] == 0
     first_lines = capsys.readouterr().out.splitlines()
-    assert "CTRP" in first_lines
+    other = [
+        line
+        for line in first_lines
+        if not line.startswith("pull_tiingo ") and " UTC pull_tiingo " not in line
+    ]
+    assert other == ["CTRP"]
     again = MapGet(
         {config.TIINGO + "/tiingo/daily/CTRP/prices": (page, 200)}
     )
@@ -452,6 +457,27 @@ def test_progress_lines_match_stored_tiingo_rows(tmp_path, capsys) -> None:
     assert con.execute("SELECT COUNT(*) FROM tiingo_daily").fetchone()[0] == 2
     assert lines[-1].startswith("pull_tiingo end ok=1 empty=0 error=0")
     assert "wrote tiingo_daily 2" in lines[-1]
+
+
+def test_progress_deleted_count_matches_tiingo_rows_removed(tmp_path, capsys) -> None:
+    con = _con()
+    path = _alias(tmp_path, "")
+    clock = Clock()
+    _run(con, FakeGet([_fixture("tiingo_daily.json")], clock), path, ["NVDA"], clock)
+    capsys.readouterr()
+    before = {
+        row for row in con.execute("SELECT ticker, date FROM tiingo_daily").fetchall()
+    }
+    con.execute("DELETE FROM job_log")
+    _run(con, FakeGet([_fixture("tiingo_one.json")], clock), path, ["NVDA"], clock)
+    after = {
+        row for row in con.execute("SELECT ticker, date FROM tiingo_daily").fetchall()
+    }
+    gone = len(before - after)
+    lines = capsys.readouterr().out.splitlines()
+    unit = [line for line in lines if " UTC pull_tiingo " in line][0]
+    assert f"deleted tiingo_daily {gone}" in unit
+    assert gone == 2
 
 
 def test_progress_empty_and_error_tiingo_units(tmp_path, capsys) -> None:

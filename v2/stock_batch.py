@@ -126,11 +126,7 @@ def _drop_missing_stock(con, item: tuple, own: list[tuple]) -> int:
         marks = ", ".join(["?"] * len(own))
         where += f" AND date NOT IN ({marks})"
         params.extend(row[1] for row in own)
-    deleted = int(
-        con.execute(f"SELECT COUNT(*) FROM alpaca_stock_bar WHERE {where}", params).fetchone()[0]
-    )
-    con.execute(f"DELETE FROM alpaca_stock_bar WHERE {where}", params)
-    return deleted
+    return db.delete_count(con, f"DELETE FROM alpaca_stock_bar WHERE {where}", params)
 
 
 def _print_unit(state, item, pages, started, finished, status, written, deleted, note) -> None:

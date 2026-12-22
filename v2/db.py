@@ -82,6 +82,11 @@ def upsert_keep(
         con.unregister(registered)
 
 
+def delete_count(con: duckdb.DuckDBPyConnection, sql: str, params: list) -> int:
+    """Run one DELETE and return the number of rows DuckDB removed."""
+    return int(con.execute(sql, params).fetchone()[0])
+
+
 def run_unit(con: duckdb.DuckDBPyConnection, write) -> object:
     """Run write() in one transaction. A failure rolls the unit back."""
     con.begin()

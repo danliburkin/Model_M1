@@ -74,7 +74,7 @@ def _fetch(con, get, headers, underlying, expiry, start, end, clock, sleep):
             con, get, headers, _bar_params(batch, bar_start, bar_end), url, clock, sleep
         )
         bars.extend(option_rows.bar_rows(bar_pages, batch, bar_start, bar_end))
-        page_bars, page_holdout = received.option_bars(bar_pages)
+        page_bars, page_holdout = received.option_bars(bar_pages, batch)
         got_bars += page_bars
         holdout += page_holdout
     return contracts, bars, got_contracts, got_bars, holdout

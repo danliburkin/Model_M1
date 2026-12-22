@@ -449,6 +449,35 @@ def test_progress_lines_match_stored_stock_rows(tmp_path, capsys) -> None:
     assert lines[-1].startswith("pull_stocks end ok=2 empty=0 error=0")
 
 
+def test_progress_deleted_count_matches_stock_rows_removed(tmp_path, capsys) -> None:
+    con = _con()
+    path = _alias(tmp_path, "")
+    start, end = date(2024, 6, 3), date(2024, 6, 4)
+    two = _fixture("alpaca_aapl_two.json")
+    one = _fixture("alpaca_aapl_one.json")
+    _run(con, FakeGet([two, two]), path, ["AAPL"], start, end)
+    capsys.readouterr()
+    before = {
+        row
+        for row in con.execute(
+            "SELECT ticker, date, adjustment FROM alpaca_stock_bar"
+        ).fetchall()
+    }
+    con.execute("DELETE FROM job_log WHERE args LIKE '%adjustment=raw%'")
+    _run(con, FakeGet([one]), path, ["AAPL"], start, end)
+    after = {
+        row
+        for row in con.execute(
+            "SELECT ticker, date, adjustment FROM alpaca_stock_bar"
+        ).fetchall()
+    }
+    gone = len(before - after)
+    lines = capsys.readouterr().out.splitlines()
+    unit = [line for line in lines if " UTC pull_stocks " in line][0]
+    assert f"deleted alpaca_stock_bar {gone}" in unit
+    assert gone == 1
+
+
 def test_progress_empty_and_error_stock_units(tmp_path, capsys) -> None:
     con = _con()
     path = _alias(tmp_path, "")

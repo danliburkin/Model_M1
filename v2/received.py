@@ -32,12 +32,18 @@ def option_contracts(pages: list) -> int:
     return total
 
 
-def option_bars(pages: list) -> tuple[int, int]:
-    """(bars on these pages, bars dated after the last included day)."""
+def option_bars(pages: list, symbols: list[str]) -> tuple[int, int]:
+    """(bars for these symbols, bars dated after the last included day).
+
+    A symbol the bar request did not send is left out, as in option_rows.bar_rows.
+    """
+    allowed = {part.strip().upper() for part in symbols}
     received = 0
     holdout = 0
     for page in pages:
-        for series in stock_rows.bar_series(page).values():
+        for symbol, series in stock_rows.bar_series(page).items():
+            if symbol not in allowed:
+                continue
             received += len(series)
             holdout += _holdout_bars(series)
     return received, holdout

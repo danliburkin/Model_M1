@@ -132,35 +132,21 @@ def _replace_year(con, year: int, rows: list[tuple]) -> tuple[int, int]:
     start = date(year, 1, 1)
     end = date(year, 12, 31)
     if not rows:
-        deleted = int(
-            con.execute(
-                "SELECT COUNT(*) FROM treasury_curve WHERE date BETWEEN ? AND ?",
-                [start, end],
-            ).fetchone()[0]
-        )
-        con.execute(
+        deleted = db.delete_count(
+            con,
             "DELETE FROM treasury_curve WHERE date BETWEEN ? AND ?",
             [start, end],
         )
         return 0, deleted
     dates = [row[0] for row in rows]
     marks = ", ".join(["?"] * len(dates))
-    params = [start, end, *dates]
-    deleted = int(
-        con.execute(
-            f"""
-            SELECT COUNT(*) FROM treasury_curve
-            WHERE date BETWEEN ? AND ? AND date NOT IN ({marks})
-            """,
-            params,
-        ).fetchone()[0]
-    )
-    con.execute(
+    deleted = db.delete_count(
+        con,
         f"""
         DELETE FROM treasury_curve
         WHERE date BETWEEN ? AND ? AND date NOT IN ({marks})
         """,
-        params,
+        [start, end, *dates],
     )
     return len(rows), deleted
 

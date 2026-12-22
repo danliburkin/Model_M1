@@ -107,45 +107,25 @@ def _segment_counts(con, item: tuple, bars: list[tuple]) -> tuple[int, int]:
 
 def _drop_missing_tiingo(con, item: tuple, own: list[tuple]) -> int:
     if not own:
-        deleted = int(
-            con.execute(
-                """
-                SELECT COUNT(*) FROM tiingo_daily
-                WHERE ticker = ? AND date BETWEEN ? AND ?
-                """,
-                [item[0], item[2], item[3]],
-            ).fetchone()[0]
-        )
-        con.execute(
+        return db.delete_count(
+            con,
             """
             DELETE FROM tiingo_daily
             WHERE ticker = ? AND date BETWEEN ? AND ?
             """,
             [item[0], item[2], item[3]],
         )
-        return deleted
     dates = [row[1] for row in own]
     marks = ", ".join(["?"] * len(dates))
-    params = [item[0], item[2], item[3], *dates]
-    deleted = int(
-        con.execute(
-            f"""
-            SELECT COUNT(*) FROM tiingo_daily
-            WHERE ticker = ? AND date BETWEEN ? AND ?
-              AND date NOT IN ({marks})
-            """,
-            params,
-        ).fetchone()[0]
-    )
-    con.execute(
+    return db.delete_count(
+        con,
         f"""
         DELETE FROM tiingo_daily
         WHERE ticker = ? AND date BETWEEN ? AND ?
           AND date NOT IN ({marks})
         """,
-        params,
+        [item[0], item[2], item[3], *dates],
     )
-    return deleted
 
 
 def _print_unit(state, item, started, finished, status, got, written, deleted, holdout, note) -> None:

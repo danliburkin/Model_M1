@@ -223,6 +223,21 @@ def test_progress_lines_match_stored_rate_rows(capsys) -> None:
     assert "wrote treasury_curve 2" in lines[-1]
 
 
+def test_progress_deleted_count_matches_rate_rows_removed(capsys) -> None:
+    con = _con()
+    _run(con, FakeGet([_fixture("treasury_2024.csv")]), [2024])
+    capsys.readouterr()
+    before = {row[0] for row in con.execute("SELECT date FROM treasury_curve").fetchall()}
+    con.execute("DELETE FROM job_log")
+    _run(con, FakeGet(["Date,3 Mo\n01/04/2024,5.10\n"]), [2024])
+    after = {row[0] for row in con.execute("SELECT date FROM treasury_curve").fetchall()}
+    gone = len(before - after)
+    lines = capsys.readouterr().out.splitlines()
+    unit = [line for line in lines if " UTC pull_rates " in line][0]
+    assert f"deleted treasury_curve {gone}" in unit
+    assert gone == 2
+
+
 def test_progress_empty_error_and_holdout_rate_units(capsys) -> None:
     con = _con()
     _run(con, FakeGet(["Date,3 Mo\n"]), [2024])

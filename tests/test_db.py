@@ -492,6 +492,20 @@ def test_upsert_keep_keeps_the_last_duplicate_key() -> None:
     con.close()
 
 
+def test_delete_count_returns_the_rows_removed() -> None:
+    con = _schema()
+    con.execute(
+        "INSERT INTO treasury_curve (date, bill_3m) VALUES ('2024-01-02', 5.0), ('2024-01-03', 5.1)"
+    )
+    removed = db.delete_count(
+        con, "DELETE FROM treasury_curve WHERE date = ?", [date(2024, 1, 2)]
+    )
+    assert removed == 1
+    left = con.execute("SELECT COUNT(*) FROM treasury_curve").fetchone()[0]
+    assert left == 1
+    con.close()
+
+
 def test_run_unit_rolls_back_when_the_write_fails() -> None:
     con = _schema()
 

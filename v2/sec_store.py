@@ -108,53 +108,37 @@ def document_note(header) -> str | None:
 
 def _drop_missing(con, table: str, cik: int, accessions: list[str]) -> int:
     if not accessions:
-        deleted = int(
-            con.execute(f"SELECT COUNT(*) FROM {table} WHERE cik = ?", [cik]).fetchone()[0]
-        )
-        con.execute(f"DELETE FROM {table} WHERE cik = ?", [cik])
-        return deleted
+        return db.delete_count(con, f"DELETE FROM {table} WHERE cik = ?", [cik])
     marks = ", ".join(["?"] * len(accessions))
-    params = [cik, *accessions]
-    deleted = int(
-        con.execute(
-            f"SELECT COUNT(*) FROM {table} WHERE cik = ? AND accession NOT IN ({marks})",
-            params,
-        ).fetchone()[0]
-    )
-    con.execute(
+    return db.delete_count(
+        con,
         f"DELETE FROM {table} WHERE cik = ? AND accession NOT IN ({marks})",
-        params,
+        [cik, *accessions],
     )
-    return deleted
 
 
 def _drop_missing_facts(con, cik: int, rows: list[tuple]) -> int:
     if not rows:
-        deleted = int(
-            con.execute("SELECT COUNT(*) FROM sec_fact WHERE cik = ?", [cik]).fetchone()[0]
-        )
-        con.execute("DELETE FROM sec_fact WHERE cik = ?", [cik])
-        return deleted
-    wanted = {(row[1], row[2], row[3], row[4], row[5]) for row in rows}
-    found = con.execute(
-        """
-        SELECT tag, unit, start_date, end_date, accession
-        FROM sec_fact
+        return db.delete_count(con, "DELETE FROM sec_fact WHERE cik = ?", [cik])
+    wanted = list({(row[1], row[2], row[3], row[4], row[5]) for row in rows})
+    marks = ", ".join(["(?, ?, ?, ?, ?)"] * len(wanted))
+    params = [cik]
+    for item in wanted:
+        params.extend(item)
+    return db.delete_count(
+        con,
+        f"""
+        DELETE FROM sec_fact
         WHERE cik = ?
+          AND NOT EXISTS (
+            SELECT 1 FROM (VALUES {marks}) AS w(tag, unit, start_date, end_date, accession)
+            WHERE w.tag = sec_fact.tag AND w.unit = sec_fact.unit
+              AND w.start_date = sec_fact.start_date AND w.end_date = sec_fact.end_date
+              AND w.accession = sec_fact.accession
+          )
         """,
-        [cik],
-    ).fetchall()
-    drop = [item for item in found if tuple(item) not in wanted]
-    if drop:
-        con.executemany(
-            """
-            DELETE FROM sec_fact
-            WHERE cik = ? AND tag = ? AND unit = ?
-              AND start_date = ? AND end_date = ? AND accession = ?
-            """,
-            [(cik, *item) for item in drop],
-        )
-    return len(drop)
+        params,
+    )
 
 
 def _after_last_included(header) -> bool:
