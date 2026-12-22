@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17`. S3.Rh reviewed S3.Fs: 0 A, 2 B. STOP for S3.3.
+- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17` (Tiingo, then SEC). Meanwhile the builder builds S3.Ft and review S3.Ri in the workshop, then STOP for S3.3.
 
 ## Last task
 - 2026-12-22: S3.Rh. Review of S3.Fs progress lines. 0 A, 2 B (`docs/v2/reviews/S3.Rh.md`). Files: `docs/v2/reviews/S3.Rh.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 424 passed.
 
 ## Next
-- S3.3 [DAN]: read `docs/v2/reviews/S3.Rh.md`, then finish the full downloads in RUNBOOK §6.3.
+- S3.Ft [AGENT]: progress fixes (S3.Rh triage and Claude's review).
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 424 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -152,6 +152,9 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 (owner): every `pull_*` job prints its progress: units planned, done and to pull; one line per unit with rows received and rows written; totals at the end (B§10.9, task S3.Fs). S3.3 run 1 printed nothing for 16 hours, and the database cannot be read while a job holds its lock.
 - 2026-12-22 (owner): S3.3 run 1 (lab at `efc2c2a`, runner `s33_downloads.sh`) was stopped at 13:58 local. Stocks: 482 units ok. Rates 2023 to 2025: ok. Options: 3,444 of 3,904 units ok, last unit finished 11:58 UTC. Tiingo and SEC: not started. No `error` rows. Run 2 (lab at `f835b17`, runner `s33_downloads2.sh`) started at 14:17:36 local. The first runner's exit lines showed the exit code of `date`, not of the job, so `job_log` is the record of run 1.
 - S3.Fs: start line is `{job} planned=N done=N to_pull=N`. A unit line is `{HH:MM:SS} UTC {job} {n}/{to_pull} {args}: {status}, received …; wrote …` plus deleted, holdout and note when those apply, then `{seconds} s`. The end line is `{job} end ok=N empty=N error=N; received …; wrote …; {minutes} min` and is printed before a non-zero exit. SEC uses job name `pull_sec`. Received counts parsed rows before filters: stock bars for that query; option contracts and bars; Treasury CSV rows; Tiingo rows; SEC filing rows, one document, or fact items under the stored tags. Written counts unique keys sent to each table. Holdout is a date after 2026-04-30. The S3.Fa count lines and the Tiingo 404 ticker list stay, and those lines are flushed too.
+- 2026-12-22 (owner): triage of S3.Rh (0 A, 2 B) and Claude's review of `488e14a`. Accepted as task S3.Ft: S3.Rh-1 (count only the symbols the store path reads), S3.Rh-2 (facts received counts every companyfacts item), and two from Claude's review: each deleted count comes from the DELETE result instead of a COUNT query before it (in options that query ran twice per unit, about 0.4 s each on 8.4 million bars), and the Tiingo 404 test asserts the exact 404 list again.
+- 2026-12-22 (owner): S3.3 run 2: options finished at 14:44:49 local with exit 0 (460 units in 27 minutes); Tiingo started at 14:44:49.
+- 2026-12-22 (owner): parallel downloads by provider recorded as L1 under PLAN "Later (not scheduled)".
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
