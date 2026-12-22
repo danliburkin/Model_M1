@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Rf is done: 0 A, 3 B. STOP for S3.3.
+- Stage: 3. The S3.3 downloads run in the lab. Meanwhile the builder builds S3.Fq and S3.Fr and review S3.Rg, then STOP for S3.3.
 
 ## Last task
 - 2026-12-22: S3.Rf. Review of S3.Fj through S3.Fp. 0 A, 3 B. Files: `docs/v2/reviews/S3.Rf.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 397 passed.
 
 ## Next
-- S3.3 [DAN]: finish the full downloads in RUNBOOK §6.3. Read `docs/v2/reviews/S3.Rf.md` first.
+- S3.Fq [AGENT]: faster raw writes (bulk insert per unit).
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 397 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -145,6 +145,8 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Fn: the timing comparison lists every `smile_fit` column except `dividend_in_window`. The fixture still stores a 2024-06-12 dividend, so a later change that puts the flag back into the match would fail. `panel_day` is the research view, read after `surface.run`.
 - S3.Fo: `research/splits.py` reads `FORWARD_SESSIONS` from `research.features`. The purge checks and `is_anchor` use that constant. `PURGE_SESSIONS` stays `FIRST_TEST_START - FIRST_TRAIN_END` (6), and the runtime check still requires that value to be 6. H-S1 reuses `make_folds`, so its gap is `PURGE_SESSIONS`, which equals `HS1_FOLD_GAP`. The B§10.7 test `PURGE_SESSIONS ≥ FORWARD_SESSIONS` holds on the Stage 0 constants (6 ≥ 5).
 - S3.Fp: `export` opens raw writable, applies `raw_schema.sql`, and closes that connection before attaching raw read-only. The apply runs before `research.duckdb` is deleted, so a schema error leaves the previous research file. An old `sec_document` row keeps `exhibit_head` NULL until documents are fetched again.
+- 2026-12-22 (owner): triage of S3.Rf (0 A, 3 B). Accepted as task S3.Fr: S3.Rf-1 and S3.Rf-2. No change: S3.Rf-3 (an HTTP-date `Retry-After` falls back to the normal backoff, which the budget still bounds).
+- 2026-12-22 (owner): S3.Fq added. At 12:38 the running option download used half a core in disk wait, with 26% system CPU and 13% I/O wait, so saving rows is the limit. At the evening stop, after S3.Rg, the lab pulls the new code and the downloads continue with it from where they stopped. The job_log times show which units each code version wrote.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
