@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Fy converts the SEC JSON clock to New York time before `checks sec` compares it with the header. Next is review S3.Rl, then STOP for S3.4.
+- Stage: 3. Review S3.Rl of S3.Fy found 0 A and 0 B. STOP for S3.4. The owner reruns `checks sec` so `sec.md` uses the New York conversion, then does the rest of S3.4.
 
 ## Last task
-- 2026-12-22: S3.Fy. `sec_report.json_clock` converts UTC `acceptance_json` to America/New_York. The Acceptance section starts with compared, equal, different and unreadable counts and lists only rows that are not equal. Files: `v2/sec_clock.py`, `v2/sec_report.py`, `v2/config.py`, `tests/test_sec_clock.py`, `tests/test_sec_report.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 472 passed.
+- 2026-12-22: S3.Rl. Review of S3.Fy. 0 A, 0 B. Files: `docs/v2/reviews/S3.Rl.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 472 passed.
 
 ## Next
-- S3.Rl [AGENT]: review of S3.Fy. Then STOP for S3.4.
+- S3.4 [DAN]: pull the 2026 rates; fill aliases and CIKs; check reused Tiingo symbols; rerun `ciks` and the affected pulls; rerun `checks sec`; `export`; commit the check files.
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 472 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -283,3 +283,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 S3.Fx: dashboard fragment refresh, run pick by start position, unknown time left on a stopped job. 463 passed.
 - 2026-12-22 S3.Rk: review of S3.Fx. 0 A, 0 B. 463 passed.
 - 2026-12-22 S3.Fy: `checks sec` converts UTC JSON clocks to New York time and lists only clocks that are not equal. 472 passed.
+- 2026-12-22 S3.Rl: review of S3.Fy. 0 A, 0 B. 472 passed.
