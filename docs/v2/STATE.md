@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Fn is done. Next: S3.Fo, then S3.Fp and S3.Rf, then STOP for S3.3.
+- Stage: 3. S3.Fo is done. Next: S3.Fp, then S3.Rf, then STOP for S3.3.
 
 ## Last task
-- 2026-12-22: S3.Fn. Finished `tests/test_timing.py`: one fixture, t = 2024-06-10, full build against a build after every row after t is removed. Rows dated t or earlier match for `option_iv`, `smile_fit` (every column except `dividend_in_window`), `surface_feature`, `coverage` and `panel_day`. No production code change. Files: `tests/test_timing.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 392 passed.
+- 2026-12-22: S3.Fo. `research/splits.py` uses `FORWARD_SESSIONS` for the purge checks and the anchor step. Tests check `PURGE_SESSIONS ≥ FORWARD_SESSIONS`, that H-S1's 5-session label uses `HS1_FOLD_GAP` = 6, and that `v2/` and `research/` do not use `src/model.py` PurgedKFold. Stage 0 folds still pass. Files: `research/splits.py`, `tests/test_splits.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 396 passed.
 
 ## Next
-- S3.Fo [AGENT]: purge in sessions (`FORWARD_SESSIONS` in `research/splits.py`).
+- S3.Fp [AGENT]: export applies `raw_schema.sql` before attaching raw read-only.
 
 ## Test status
-- 2026-12-22: `python -m pytest -q` — 392 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-22: `python -m pytest -q` — 396 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -143,6 +143,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Fm: raw provider tables upsert with `db.upsert_keep`. A NULL incoming field keeps the stored value; a non-NULL incoming field replaces it. A refetch still drops a date, accession or fact key that the new payload does not contain, and an empty payload still clears that unit. `option_contract.kept` and `drop_reason`, and `sec_document.parse_status`, are written even when the new value is NULL, because NULL there is a kept contract or a readable document. `session.prev_date` and `session.next_date` are recomputed each calendar run, including the first and last NULL. `cik_map`, `member_day` and `ticker_alias` still delete the table, then insert. `db.replace_rows` and `export.sql` stay `INSERT OR REPLACE`: research tables are rebuilt, and a computed NULL is the new value. `keys.read` returns `os.environ.get`. `main()` still loads dotenv. Tests patch `keys.read`. The calendar temp table is created from `v2/sql/session_stage.sql`.
 - 2026-12-22 (owner): answer to the S3.Fn stop, choice A. `smile_fit.dividend_in_window` looks ahead by its P§3.1 definition (an ex-date in (t, expiry]) and is a reporting column only: `surface_drops` and `checks coverage` count it, and no feature, label, filter or study reads it. B§10.6 therefore compares every other `smile_fit` column and the other four tables in full, without this flag. A later task that reads the flag outside reporting needs an owner decision first. Choice C would change the P§3.1 definition; choice B would only hide the case in the fixture.
 - S3.Fn: the timing comparison lists every `smile_fit` column except `dividend_in_window`. The fixture still stores a 2024-06-12 dividend, so a later change that puts the flag back into the match would fail. `panel_day` is the research view, read after `surface.run`.
+- S3.Fo: `research/splits.py` reads `FORWARD_SESSIONS` from `research.features`. The purge checks and `is_anchor` use that constant. `PURGE_SESSIONS` stays `FIRST_TEST_START - FIRST_TRAIN_END` (6), and the runtime check still requires that value to be 6. H-S1 reuses `make_folds`, so its gap is `PURGE_SESSIONS`, which equals `HS1_FOLD_GAP`. The B§10.7 test `PURGE_SESSIONS ≥ FORWARD_SESSIONS` holds on the Stage 0 constants (6 ≥ 5).
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -230,3 +231,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-21 S3.Fm: raw upserts keep a stored value when a refetch field is NULL; source scan covers the clock, fill and DDL rules. 391 passed.
 - 2026-12-21: S3.Fn not done. Timing test matches four tables; `smile_fit.dividend_in_window` follows F9 and looks past t. 1 failed, 391 passed.
 - 2026-12-22 S3.Fn: timing test compares every column except `smile_fit.dividend_in_window`. 392 passed.
+- 2026-12-22 S3.Fo: `research/splits.py` uses `FORWARD_SESSIONS`; purge and H-S1 gap tests. 396 passed.

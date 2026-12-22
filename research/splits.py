@@ -1,10 +1,12 @@
-"""Walk-forward session splits. The purge is five sessions, checked strictly."""
+"""Walk-forward session splits. Training ends PURGE_SESSIONS before each test block."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 import pandas as pd
+
+from research.features import FORWARD_SESSIONS
 
 MIN_SESSIONS = 240
 FIRST_TRAIN_END = 165
@@ -32,7 +34,7 @@ class Fold:
 
 
 def is_anchor(session: int) -> bool:
-    return session % 5 == 1
+    return session % FORWARD_SESSIONS == 1
 
 
 def anchor_count(start: int, end: int) -> int:
@@ -42,8 +44,8 @@ def anchor_count(start: int, end: int) -> int:
 def make_folds(n_sessions: int) -> list[Fold]:
     if n_sessions < MIN_SESSIONS:
         raise TooFewSessions(n_sessions)
-    if PURGE_SESSIONS != 6 or FIRST_TRAIN_END + 5 >= FIRST_TEST_START:
-        raise RuntimeError("fold constants do not match the five-session purge")
+    if PURGE_SESSIONS != 6 or FIRST_TRAIN_END + FORWARD_SESSIONS >= FIRST_TEST_START:
+        raise RuntimeError("fold constants do not match the forward-label purge")
     folds: list[Fold] = []
     test_start = FIRST_TEST_START
     while test_start <= n_sessions:
@@ -53,8 +55,8 @@ def make_folds(n_sessions: int) -> list[Fold]:
             break
         train_end = test_start - PURGE_SESSIONS
         # Last training close used by r5 is still before the first test session.
-        if train_end + 5 >= test_start:
-            raise RuntimeError("purge is shorter than five sessions")
+        if train_end + FORWARD_SESSIONS >= test_start:
+            raise RuntimeError("purge is shorter than the forward label")
         folds.append(Fold(len(folds) + 1, 1, train_end, test_start, test_end))
         if short:
             break
