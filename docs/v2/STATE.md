@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17` (Tiingo, then SEC). Meanwhile the builder builds review S3.Rj in the workshop, then STOP for S3.3.
+- Stage: 3. Review S3.Rj is written (0 A, 1 B). STOP for S3.3. The lab downloads stay on the owner's runner until that run ends.
 
 ## Last task
-- 2026-12-22: S3.Fw. `v2/download_view.py` turns `data/progress.jsonl` events into job rows: state, units, received, written, rate, time left and last line. `app/downloads.py` draws those rows, refreshes every 30 seconds, and never opens DuckDB. `.streamlit/config.toml` binds Streamlit to 127.0.0.1. RUNBOOK §6.3 says how to open the dashboard. Files: `v2/download_view.py`, `v2/download_jobs.py`, `app/downloads.py`, `v2/config.py`, `.streamlit/config.toml`, `tests/fixtures/progress.jsonl`, `tests/test_download_view.py`, `tests/test_download_jobs.py`, `tests/test_app_downloads.py`, `docs/v2/RUNBOOK.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 457 passed.
+- 2026-12-22: S3.Rj. Review of S3.Fu, S3.Fv and S3.Fw. 0 A, 1 B: two runs in the same second share a `run_id`, and the dashboard then draws the first of those runs. Files: `docs/v2/reviews/S3.Rj.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 457 passed.
 
 ## Next
-- S3.Rj [AGENT]: review of S3.Fu, S3.Fv and S3.Fw. Then STOP for S3.3.
+- S3.3 [DAN]: run the full downloads in RUNBOOK §6.3. Read `docs/v2/reviews/S3.Rj.md` first.
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 457 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -267,3 +267,5 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 S3.Ri: review of S3.Ft progress counts and delete results. 0 A, 0 B. 433 passed.
 - 2026-12-22 S3.Fu: option-bar and facts refetch deletes look up stored keys, then DELETE only the missing ones. 435 passed.
 - 2026-12-22 S3.Fv: progress events go to `data/progress.jsonl`; `python -m v2.downloads` runs the Stage 3 jobs in order. 443 passed.
+- 2026-12-22 S3.Fw: download dashboard reads `data/progress.jsonl` and refreshes every 30 seconds. 457 passed.
+- 2026-12-22 S3.Rj: review of S3.Fu, S3.Fv and S3.Fw. 0 A, 1 B. 457 passed.
