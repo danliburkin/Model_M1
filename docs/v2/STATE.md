@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Rg reviewed S3.Fq and S3.Fr: 0 A, 0 B. STOP for S3.3. The lab pulls the new code after this stop and the downloads continue from where they stopped.
+- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17`. Meanwhile the builder builds S3.Fs and review S3.Rh in the workshop, then STOP for S3.3.
 
 ## Last task
 - 2026-12-22: S3.Rg. Review of S3.Fq and S3.Fr. 0 A, 0 B. Files: `docs/v2/reviews/S3.Rg.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 408 passed.
 
 ## Next
-- S3.3 [DAN]: owner reads `docs/v2/reviews/S3.Rg.md`, removes `.ralph/STOP`, then continues the full downloads in RUNBOOK §6.3.
+- S3.Fs [AGENT]: download progress lines (B§10.9).
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 408 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -149,6 +149,8 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 (owner): S3.Fq added. At 12:38 the running option download used half a core in disk wait, with 26% system CPU and 13% I/O wait, so saving rows is the limit. At the evening stop, after S3.Rg, the lab pulls the new code and the downloads continue with it from where they stopped. The job_log times show which units each code version wrote.
 - S3.Fq: `db.upsert_keep` loads a pandas DataFrame and runs `INSERT ... SELECT ... ON CONFLICT`. Column types come from `duckdb_columns`. DATE becomes datetime; VARCHAR goes through StringDtype then object `None`; other columns become object with `None`, so a missing number is NULL. Duplicate keys in one batch keep the last row, including when that last row has NULL. Other raw tables that already call `upsert_keep` use the same path. An option pair, a stock segment and a Tiingo segment each run in `db.run_unit` (`BEGIN` / `COMMIT`). `job_log` stays outside that transaction. A failure rolls the unit back.
 - S3.Fr: a Treasury date is still parsed as `MM/DD/YYYY` in the requested year, including a holdout date. After that date is after `LAST_INCLUDED_DATE`, `3 Mo` is not read. A bad cell on 2026-04-30 still raises `format differs`. `parse_status` is `no_header` when `<ACCEPTANCE-DATETIME>` is absent, even if the release date is also unreadable. The exhibit, release date and `exhibit_head` are still stored. Export still omits a document whose header date cannot be read. S5.1 drops `no_header` if such a row reaches events (B§4 F10). A holdout header still stores nothing. The unit is `empty` with note `holdout`. A rerun requests that empty unit again (B§10.4). `checks sec` reads the latest `documents accession=` row from `v2/sql/sec_holdout_documents.sql` and leaves that accession off Missing documents. The S3.Fj line that parsed a holdout `3 Mo` cell before the drop is superseded.
+- 2026-12-22 (owner): every `pull_*` job prints its progress: units planned, done and to pull; one line per unit with rows received and rows written; totals at the end (B§10.9, task S3.Fs). S3.3 run 1 printed nothing for 16 hours, and the database cannot be read while a job holds its lock.
+- 2026-12-22 (owner): S3.3 run 1 (lab at `efc2c2a`, runner `s33_downloads.sh`) was stopped at 13:58 local. Stocks: 482 units ok. Rates 2023 to 2025: ok. Options: 3,444 of 3,904 units ok, last unit finished 11:58 UTC. Tiingo and SEC: not started. No `error` rows. Run 2 (lab at `f835b17`, runner `s33_downloads2.sh`) started at 14:17:36 local. The first runner's exit lines showed the exit code of `date`, not of the job, so `job_log` is the record of run 1.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
