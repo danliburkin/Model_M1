@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. The S3.3 downloads run in the lab. Meanwhile the builder reviews S3.Fq and S3.Fr (S3.Rg), then STOP for S3.3.
+- Stage: 3. S3.Rg reviewed S3.Fq and S3.Fr: 0 A, 0 B. STOP for S3.3. The lab pulls the new code after this stop and the downloads continue from where they stopped.
 
 ## Last task
-- 2026-12-22: S3.Fr. `rate_rows` drops a date after 2026-04-30 before it reads `3 Mo`, so a bad holdout cell does not stop the 2026 pull. A document with no acceptance header is stored with `parse_status` `no_header`. A document dropped for a holdout header is logged `empty` with note `holdout`, and `checks sec` does not list it as missing. Files: `v2/rate_rows.py`, `v2/pull_rates.py`, `v2/sec_documents.py`, `v2/sec_store.py`, `v2/pull_sec.py`, `v2/sec_scope.py`, `v2/sec_report.py`, `v2/config.py`, `v2/sql/sec_holdout_documents.sql`, `tests/test_rate_rows.py`, `tests/test_pull_rates.py`, `tests/test_sec_documents.py`, `tests/test_pull_sec.py`, `tests/test_sec_report.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 408 passed.
+- 2026-12-22: S3.Rg. Review of S3.Fq and S3.Fr. 0 A, 0 B. Files: `docs/v2/reviews/S3.Rg.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 408 passed.
 
 ## Next
-- S3.Rg [AGENT]: review of S3.Fq and S3.Fr. Then STOP for S3.3.
+- S3.3 [DAN]: owner reads `docs/v2/reviews/S3.Rg.md`, removes `.ralph/STOP`, then continues the full downloads in RUNBOOK §6.3.
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 408 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
