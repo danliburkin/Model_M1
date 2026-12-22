@@ -8,7 +8,7 @@ Rules:
 - Review tasks (`S<stage>.R...`) follow `docs/v2/REVIEW.md` and change no code. A review comes before each owner step that runs new code on real data.
 - Every task follows the review rules in B§10 (owner, 2026-12-21).
 
-Current stage: **3**
+Current stage: **4**
 
 ## Stage 0: setup
 - [x] S0.1 [DAN] Git: tag `v1-final`, create branch `v2`, remove v1 files, add the bootstrap files, push (RUNBOOK §2). Done by the owner in the first commit.
@@ -87,7 +87,7 @@ Current stage: **3**
 - [x] S3.Rk [AGENT] Review (`docs/v2/REVIEW.md`) of task S3.Fx (RUNBOOK §6.3) → `docs/v2/reviews/S3.Rk.md`. Then STOP for S3.4.
 - [x] S3.Fy [AGENT] SEC clock check (owner 2026-12-22; B§4 F10.2). `sec.md` listed all 5,866 stored Item 2.02 documents as `disagree`, because the check reads the UTC JSON time as New York time. After converting UTC to America/New_York, all 5,866 match the header to the second. `sec_report.json_clock` converts `acceptance_json` from UTC to New York time (`zoneinfo`) before the comparison; the Acceptance section starts with a line of counts (compared, equal, different or unreadable) and lists only rows that are not equal; the file's opening text says so. Events keep using the header, which was right. Change no download and no stored value. Tests: accession 0000002488-19-000004 (JSON `2019-01-29T21:19:00.000Z`, header `20190129161900`, winter) and 0000002488-19-000043 (JSON `2019-04-30T20:21:37.000Z`, header `20190430162137`, summer) are equal; a one-second difference is listed; a JSON time after midnight UTC matches a header on the evening before.
 - [x] S3.Rl [AGENT] Review (`docs/v2/REVIEW.md`) of task S3.Fy (RUNBOOK §6.3) → `docs/v2/reviews/S3.Rl.md`. Then STOP for S3.4.
-- [ ] S3.4 [DAN] Pull the 2026 rates (`python -m v2.pull_rates --years 2026`); fill `data/ticker_alias.csv` for the gaps and `data/cik_manual.csv` for the years in `reused.md`; check the reused Tiingo symbols; rerun `ciks` and the affected pulls; `export`; commit the check files.
+- [x] S3.4 [DAN] Pull the 2026 rates (`python -m v2.pull_rates --years 2026`); fill `data/ticker_alias.csv` for the gaps and `data/cik_manual.csv` for the years in `reused.md`; check the reused Tiingo symbols; rerun `ciks` and the affected pulls; `export`; commit the check files. Done 2026-12-22.
 
 ## Stage 4: surface for all names, panel pages
 S4.1 and S4.2 moved to Stage 3 on 2026-12-19.

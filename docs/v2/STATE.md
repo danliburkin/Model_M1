@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. Review S3.Rl of S3.Fy found 0 A and 0 B. STOP for S3.4. The owner reruns `checks sec` so `sec.md` uses the New York conversion, then does the rest of S3.4.
+- Stage: 3 is complete. Next is Stage 4: S4.3 [DAN], the surface for all names. `.ralph/STOP` stays until then.
 
 ## Last task
 - 2026-12-22: S3.Rl. Review of S3.Fy. 0 A, 0 B. Files: `docs/v2/reviews/S3.Rl.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 472 passed.
 
 ## Next
-- S3.4 [DAN]: pull the 2026 rates; fill aliases and CIKs; check reused Tiingo symbols; rerun `ciks` and the affected pulls; rerun `checks sec`; `export`; commit the check files.
+- S4.3 [DAN]: run `surface` and `checks coverage` in the lab, browse the GUI, decide the one P§3 change or none.
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 472 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -172,6 +172,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 (owner): known option holes, accepted. Alpaca has no option bar before 2024-01-18 for any symbol. ABNB, ADBE, ADI, ADP, ADSK, AEP, ANSS, ASML, AVGO and AZN have none before 2024-03-07; a second pull of ABNB, ADBE and AVGO for 2024-02-05 to 2024-03-06 returned contracts and 0 bars. The coverage rule (P§3.5) lets these names in later.
 - 2026-12-22 (owner): ANSS lacks Alpaca bars from 2025-07-17 to 2025-07-25, after its purchase by Synopsys: the membership file keeps it a few days longer. No action.
 - S3.Fy: `json_clock` reads the first 19 characters of `acceptance_json` as UTC, converts with `zoneinfo` to `America/New_York`, and returns `YYYYMMDDHHMMSS`. An impossible calendar date is unreadable. Compared counts Item 2.02 filings that have a stored `sec_document` row. The counts line is `Compared N, equal N, different N, unreadable N.` Clock conversion lives in `v2/sec_clock.py`; `sec_report.json_clock` is that function. The builder does not rewrite the real `sec.md`. Events still read the header.
+- 2026-12-22 (owner): S3.4 is done. Rates 2026: 83 rows, last date 2026-04-30. `ciks` and the SEC pulls were rerun with the CIK fixes. Tiingo with the new aliases: 33 requests, 32 ok, 1 empty (BMC), no error. All 27 aliased symbols have a price on every membership day, except ANSS (6 days after its purchase). S2 membership days without a Tiingo price: 4,358 of 393,591 (before: 28,647). DTV: the close on 2015-07-24 fits the AT&T deal value, so the permaTicker is DIRECTV. Tiingo lists WBD twice, but the second row covers one day (2025-11-05), and WBD has no gap. `checks sec` was rerun with the New York clock (S3.Fy), and `export` rebuilt `research.duckdb`.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.

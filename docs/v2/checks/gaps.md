@@ -17,42 +17,16 @@ Empty and error units: the latest job_log row of each download unit that is empt
 
 | Ticker | Expected | Present | Missing | First missing | Last missing |
 | --- | --- | --- | --- | --- | --- |
-| ALTR | 1198 | 0 | 1198 | 2011-01-03 | 2015-10-06 |
-| ANSS | 1404 | 0 | 1404 | 2019-12-23 | 2025-07-25 |
+| ANSS | 1404 | 1398 | 6 | 2025-07-18 | 2025-07-25 |
 | APOL | 497 | 0 | 497 | 2011-01-03 | 2012-12-21 |
-| BBBY | 1501 | 0 | 1501 | 2011-01-03 | 2016-12-16 |
 | BMC | 643 | 0 | 643 | 2011-01-03 | 2013-07-24 |
 | BRCM | 1223 | 0 | 1223 | 2011-01-03 | 2015-11-10 |
-| CA | 1974 | 0 | 1974 | 2011-01-03 | 2018-11-02 |
-| DELL | 710 | 0 | 710 | 2011-01-03 | 2013-10-28 |
-| DISCA | 1255 | 0 | 1255 | 2012-12-24 | 2017-12-15 |
-| DTV | 1147 | 0 | 1147 | 2011-01-03 | 2015-07-24 |
-| ENDP | 143 | 0 | 143 | 2015-12-21 | 2016-07-15 |
 | ESRX | 2007 | 2006 | 1 | 2018-12-21 | 2018-12-21 |
-| FB | 2389 | 0 | 2389 | 2012-12-12 | 2022-06-08 |
-| FOX | 1761 | 700 | 1061 | 2014-12-22 | 2019-03-12 |
-| FOXA | 2134 | 701 | 1433 | 2013-07-01 | 2019-03-11 |
-| GOLD | 481 | 0 | 481 | 2011-12-19 | 2013-11-15 |
-| GOOG | 3854 | 3042 | 812 | 2011-01-03 | 2014-03-26 |
-| HANS | 13 | 0 | 13 | 2011-12-19 | 2012-01-06 |
-| KFT | 50 | 0 | 50 | 2012-07-23 | 2012-10-01 |
 | KHC | 2723 | 2722 | 1 | 2015-07-02 | 2015-07-02 |
 | LIFE | 663 | 0 | 663 | 2011-01-03 | 2013-08-21 |
-| LINTA | 946 | 0 | 946 | 2011-01-03 | 2014-10-06 |
 | LLTC | 1459 | 201 | 1258 | 2011-01-03 | 2015-12-31 |
 | LMCA | 780 | 760 | 20 | 2012-12-24 | 2015-07-16 |
-| LMCK | 480 | 0 | 480 | 2014-07-24 | 2016-06-17 |
-| NWSA | 626 | 8 | 618 | 2011-01-03 | 2013-06-18 |
-| PCLN | 1799 | 0 | 1799 | 2011-01-03 | 2018-02-26 |
-| QRTEA | 180 | 0 | 180 | 2018-04-09 | 2018-12-21 |
-| QVCA | 881 | 862 | 19 | 2018-03-12 | 2018-04-06 |
-| RIMM | 497 | 0 | 497 | 2011-01-03 | 2012-12-21 |
-| SHLD | 748 | 0 | 748 | 2011-01-03 | 2013-12-20 |
-| SNDK | 1317 | 9 | 1308 | 2011-01-03 | 2016-03-15 |
-| SPLS | 1250 | 0 | 1250 | 2011-01-03 | 2015-12-18 |
 | STRZA | 42 | 0 | 42 | 2013-01-15 | 2013-03-15 |
-| VIP | 540 | 0 | 540 | 2013-10-29 | 2015-12-18 |
-| WLTW | 339 | 0 | 339 | 2018-12-24 | 2020-04-29 |
 | XLNX | 2803 | 2799 | 4 | 2022-02-15 | 2022-02-18 |
 
 ## Option bars
@@ -174,9 +148,21 @@ Empty and error units: the latest job_log row of each download unit that is empt
 | --- | --- | --- | --- |
 | pull_options | underlying=ABNB expiry=2024-01-19 start=2024-01-02 end=2026-04-30 | empty |  |
 | pull_options | underlying=ABNB expiry=2024-02-16 start=2024-01-02 end=2026-04-30 | empty |  |
+| pull_options | underlying=ABNB expiry=2024-02-16 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=ABNB expiry=2024-03-15 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=ABNB expiry=2024-04-19 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=ABNB expiry=2024-05-17 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=ABNB expiry=2024-06-21 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=ABNB expiry=2024-07-03 start=2024-02-05 end=2024-03-06 | empty |  |
 | pull_options | underlying=ABNB expiry=2026-08-21 start=2024-01-02 end=2026-04-30 | empty |  |
 | pull_options | underlying=ADBE expiry=2024-01-19 start=2024-01-02 end=2026-04-30 | empty |  |
 | pull_options | underlying=ADBE expiry=2024-02-16 start=2024-01-02 end=2026-04-30 | empty |  |
+| pull_options | underlying=ADBE expiry=2024-02-16 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=ADBE expiry=2024-03-15 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=ADBE expiry=2024-04-19 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=ADBE expiry=2024-05-17 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=ADBE expiry=2024-06-21 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=ADBE expiry=2024-07-03 start=2024-02-05 end=2024-03-06 | empty |  |
 | pull_options | underlying=ADI expiry=2024-01-19 start=2024-01-02 end=2026-04-30 | empty |  |
 | pull_options | underlying=ADI expiry=2024-02-16 start=2024-01-02 end=2026-04-30 | empty |  |
 | pull_options | underlying=ADI expiry=2026-07-17 start=2024-01-02 end=2026-04-30 | empty |  |
@@ -218,6 +204,12 @@ Empty and error units: the latest job_log row of each download unit that is empt
 | pull_options | underlying=ASML expiry=2024-02-16 start=2024-01-02 end=2026-04-30 | empty |  |
 | pull_options | underlying=AVGO expiry=2024-01-19 start=2024-01-02 end=2026-04-30 | empty |  |
 | pull_options | underlying=AVGO expiry=2024-02-16 start=2024-01-02 end=2026-04-30 | empty |  |
+| pull_options | underlying=AVGO expiry=2024-02-16 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=AVGO expiry=2024-03-15 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=AVGO expiry=2024-04-19 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=AVGO expiry=2024-05-17 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=AVGO expiry=2024-06-21 start=2024-02-05 end=2024-03-06 | empty |  |
+| pull_options | underlying=AVGO expiry=2024-07-03 start=2024-02-05 end=2024-03-06 | empty |  |
 | pull_options | underlying=AXON expiry=2024-01-19 start=2024-01-02 end=2026-04-30 | empty |  |
 | pull_options | underlying=AXON expiry=2024-02-16 start=2024-01-02 end=2026-04-30 | empty |  |
 | pull_options | underlying=AXON expiry=2026-07-17 start=2024-01-02 end=2026-04-30 | empty |  |
@@ -419,12 +411,14 @@ Empty and error units: the latest job_log row of each download unit that is empt
 | pull_sec | facts cik=1067491 | empty |  |
 | pull_sec | facts cik=1075124 | empty |  |
 | pull_sec | facts cik=1175580 | empty |  |
+| pull_sec | facts cik=1468091 | empty |  |
 | pull_sec | facts cik=1468522 | empty |  |
 | pull_sec | facts cik=1650107 | empty |  |
 | pull_sec | facts cik=1709048 | empty |  |
 | pull_sec | facts cik=2071668 | empty |  |
 | pull_sec | facts cik=839923 | empty |  |
 | pull_sec | facts cik=901832 | empty |  |
+| pull_sec | facts cik=912958 | empty |  |
 | pull_tiingo | ticker=ANSS query=ANSS start=2011-01-01 end=2026-04-30 | empty |  |
 | pull_tiingo | ticker=BMC query=BMC start=2011-01-01 end=2026-04-30 | empty |  |
 | pull_tiingo | ticker=ENDP query=ENDP start=2011-01-01 end=2026-04-30 | empty | 404 no data |
