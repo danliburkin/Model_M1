@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Fx is done. The builder runs review S3.Rk, then STOP for S3.4. The owner starts S3.4 in the lab.
+- Stage: 3. S3.Rk is done (0 A, 0 B). STOP for S3.4. The owner starts S3.4 in the lab.
 
 ## Last task
-- 2026-12-22: S3.Fx. Dashboard refresh uses `st.fragment`; the run list keeps an earlier pick; runs load by `run_start` position; a stopped or failed job with units left has no time left; jobs are one table. Files: `app/downloads.py`, `v2/download_view.py`, `v2/download_jobs.py`, `v2/config.py`, `.streamlit/config.toml`, `tests/test_app_downloads.py`, `tests/test_download_view.py`, `tests/test_download_jobs.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 463 passed.
+- 2026-12-22: S3.Rk. Review of S3.Fx. 0 A, 0 B. Files: `docs/v2/reviews/S3.Rk.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 463 passed.
 
 ## Next
-- S3.Rk [AGENT]: review of S3.Fx. Then STOP for S3.4.
+- S3.4 [DAN]: 2026 rates, aliases, reused tickers, export. RUNBOOK §6.3b.
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 463 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -275,3 +275,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 S3.Fw: download dashboard reads `data/progress.jsonl` and refreshes every 30 seconds. 457 passed.
 - 2026-12-22 S3.Rj: review of S3.Fu, S3.Fv and S3.Fw. 0 A, 1 B. 457 passed.
 - 2026-12-22 S3.Fx: dashboard fragment refresh, run pick by start position, unknown time left on a stopped job. 463 passed.
+- 2026-12-22 S3.Rk: review of S3.Fx. 0 A, 0 B. 463 passed.
