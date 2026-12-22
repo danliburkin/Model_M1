@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17` (Tiingo, then SEC). Meanwhile the builder finished S3.Ft; next is review S3.Ri, then STOP for S3.3.
+- Stage: 3. S3.Ri reviewed S3.Ft: 0 A, 0 B. STOP for S3.3. Lab run 2 at `f835b17` had finished options and started Tiingo.
 
 ## Last task
-- 2026-12-22: S3.Ft. Option-bar received counts only the batch symbols; facts received counts every companyfacts item; deleted counts come from the DELETE result; the Tiingo 404 test asserts the exact `CTRP` list again. Files: `v2/received.py`, `v2/option_batch.py`, `v2/sec_facts.py`, `v2/db.py`, `v2/option_store.py`, `v2/stock_batch.py`, `v2/tiingo_store.py`, `v2/pull_rates.py`, `v2/sec_store.py`, `tests/test_received.py`, `tests/test_sec_facts.py`, `tests/test_db.py`, `tests/test_pull_options.py`, `tests/test_pull_stocks.py`, `tests/test_pull_tiingo.py`, `tests/test_pull_rates.py`, `tests/test_pull_sec.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 433 passed.
+- 2026-12-22: S3.Ri. Review of S3.Ft progress counts and delete results. 0 A, 0 B (`docs/v2/reviews/S3.Ri.md`). Files: `docs/v2/reviews/S3.Ri.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 433 passed.
 
 ## Next
-- S3.Ri [AGENT]: review of S3.Ft. Then STOP for S3.3.
+- S3.3 [DAN]: full downloads in RUNBOOK §6.3, except the 2026 rates.
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 433 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -255,3 +255,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 S3.Rg: review of S3.Fq and S3.Fr. 0 A, 0 B. 408 passed.
 - 2026-12-22 S3.Fs: every `pull_*` job prints flushed start, unit and end progress lines. 424 passed.
 - 2026-12-22 S3.Rh: review of S3.Fs progress lines. 0 A, 2 B. 424 passed.
+- 2026-12-22 S3.Ft: option-bar received counts the batch; facts received counts every item; deleted counts come from DELETE. 433 passed.
