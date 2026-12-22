@@ -119,13 +119,17 @@ def _rate(row: dict, end) -> float | None:
 
 
 def _time_left(row: dict, rate) -> float | None:
+    left = None
+    if row["to_pull"] is not None:
+        left = row["to_pull"] - row["units_done"]
+        if left < 0:
+            left = 0
+    if row["state"] in ("stopped", "failed") and left is not None and left > 0:
+        return None
     if row["state"] != "running":
         if row["state"] in ("done", "failed", "stopped") and row["to_pull"] is not None:
             return 0.0
         return None
-    if row["to_pull"] is None or rate is None or rate <= 0:
+    if left is None or rate is None or rate <= 0:
         return None
-    left = row["to_pull"] - row["units_done"]
-    if left < 0:
-        left = 0
     return left / rate

@@ -30,6 +30,8 @@ CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
 PROGRESS_PATH = DATA_DIR / "progress.jsonl"
 # PLAN S3.Fw. The download dashboard refreshes on this interval.
 DOWNLOAD_REFRESH_S = 30
+# PLAN S3.Fx. Selectbox value for "Latest run". Run start positions are 0 or more.
+DOWNLOAD_LATEST_RUN = -1
 DOWNLOAD_RATE_MINUTES = 30
 DOWNLOAD_STALE_MINUTES = 10
 # A line the owner added to a check file. A rewrite keeps it under the same heading.

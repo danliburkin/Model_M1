@@ -13,8 +13,15 @@ def _events() -> list[dict]:
     return download_view.read_events(FIXTURE)
 
 
+def _start_of(run_id: str) -> int:
+    for run in download_view.list_runs(_events()):
+        if run["run_id"] == run_id:
+            return run["start"]
+    raise AssertionError(run_id)
+
+
 def _rows(run_id: str, now: datetime = NOW) -> list[dict]:
-    events = download_view.events_for_run(_events(), run_id)
+    events = download_view.events_for_run(_events(), _start_of(run_id))
     return download_view.job_rows(events, now)
 
 
@@ -30,6 +37,7 @@ def test_list_runs_keeps_done_stopped_and_in_progress() -> None:
         "20260430T120000Z",
     ]
     assert [run["status"] for run in runs] == ["failed", "stopped", "running"]
+    assert [run["start"] for run in runs] == [0, 25, 30]
 
 
 def test_each_job_state_on_the_fixture() -> None:
@@ -81,7 +89,7 @@ def test_stale_warning_when_the_running_job_is_quiet() -> None:
 
 
 def test_empty_and_error_units_keep_their_notes() -> None:
-    events = download_view.events_for_run(_events(), "20260430T100000Z")
+    events = download_view.events_for_run(_events(), _start_of("20260430T100000Z"))
     rows = download_view.problem_units(events)
     assert rows == [
         {
@@ -102,7 +110,7 @@ def test_empty_and_error_units_keep_their_notes() -> None:
 
 
 def test_a_run_still_in_progress_has_no_end_event() -> None:
-    events = download_view.events_for_run(_events(), "20260430T120000Z")
+    events = download_view.events_for_run(_events(), _start_of("20260430T120000Z"))
     kinds = [event["kind"] for event in events]
     assert kinds[0] == "run_start"
     assert "run_end" not in kinds
@@ -118,6 +126,40 @@ def test_a_cut_last_line_is_skipped(tmp_path) -> None:
     events = download_view.read_events(path)
     assert events[-1]["kind"] == "unit"
     assert events[-1]["n"] == 3
+
+
+def test_two_runs_with_one_run_id_keep_their_own_events(tmp_path) -> None:
+    path = tmp_path / "progress.jsonl"
+    path.write_text(
+        "\n".join(
+            [
+                '{"job":"downloads","kind":"run_start","at":"2026-04-30T10:00:00Z","run_id":"SAME","jobs":["pull_stocks"]}',
+                '{"job":"pull_stocks","kind":"job_start","at":"2026-04-30T10:00:00Z","module":"v2.pull_stocks","args":[]}',
+                '{"job":"downloads","kind":"run_stop","at":"2026-04-30T10:01:00Z"}',
+                '{"job":"downloads","kind":"run_start","at":"2026-04-30T10:00:00Z","run_id":"SAME","jobs":["pull_rates"]}',
+                '{"job":"pull_rates","kind":"job_start","at":"2026-04-30T10:00:00Z","module":"v2.pull_rates","args":[]}',
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    events = download_view.read_events(path)
+    runs = download_view.list_runs(events)
+    assert [run["run_id"] for run in runs] == ["SAME", "SAME"]
+    first = download_view.events_for_run(events, runs[0]["start"])
+    second = download_view.events_for_run(events, runs[1]["start"])
+    assert [event["kind"] for event in first] == ["run_start", "job_start", "run_stop"]
+    assert first[1]["job"] == "pull_stocks"
+    assert [event["kind"] for event in second] == ["run_start", "job_start"]
+    assert second[1]["job"] == "pull_rates"
+
+
+def test_a_stopped_job_with_units_left_has_no_time_left() -> None:
+    stopped = _by_job(_rows("20260430T113000Z"))["pull_stocks"]
+    assert stopped["state"] == "stopped"
+    assert stopped["units_done"] == 1
+    assert stopped["to_pull"] == 4
+    assert stopped["time_left_hours"] is None
 
 
 def test_dashboard_modules_do_not_import_duckdb() -> None:

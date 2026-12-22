@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.3 is done. The builder builds S3.Fx and review S3.Rk in the workshop, then STOP for S3.4. The owner starts S3.4 in the lab.
+- Stage: 3. S3.Fx is done. The builder runs review S3.Rk, then STOP for S3.4. The owner starts S3.4 in the lab.
 
 ## Last task
-- 2026-12-22: S3.Rj. Review of S3.Fu, S3.Fv and S3.Fw. 0 A, 1 B: two runs in the same second share a `run_id`, and the dashboard then draws the first of those runs. Files: `docs/v2/reviews/S3.Rj.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 457 passed.
+- 2026-12-22: S3.Fx. Dashboard refresh uses `st.fragment`; the run list keeps an earlier pick; runs load by `run_start` position; a stopped or failed job with units left has no time left; jobs are one table. Files: `app/downloads.py`, `v2/download_view.py`, `v2/download_jobs.py`, `v2/config.py`, `.streamlit/config.toml`, `tests/test_app_downloads.py`, `tests/test_download_view.py`, `tests/test_download_jobs.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 463 passed.
 
 ## Next
-- S3.Fx [AGENT]: dashboard fixes.
+- S3.Rk [AGENT]: review of S3.Fx. Then STOP for S3.4.
 
 ## Test status
-- 2026-12-22: `python -m pytest -q` — 457 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-22: `python -m pytest -q` — 463 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -165,6 +165,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 (owner): S3.3 is done. Run 2 (lab at `f835b17`) finished at 20:42:55 local. Tiingo exit 0 at 19:33:36, with 404 for ENDP, HANS, LINTA and RIMM. SEC filings and facts exit 0 (232 CIKs). SEC documents exit 1: 3 of 5,866 failed with SEC HTTP 502 or 504 (0000743988-21-000033, 0001193125-13-187274, 0001570585-15-000023); the rerun fetched all 3. `checks gaps` and `checks sec` were run again after it. Option units finished up to 2026-12-22 11:58 UTC were written by `efc2c2a`; everything later by `f835b17`.
 - 2026-12-22 (owner): Claude's review of S3.Fu, S3.Fv and S3.Fw. The delete lookups, the progress file and the runner are accepted: the runner recorded a failing job and went on, and recorded Ctrl+C. The dashboard was run in a browser on simulated progress: it refreshes, but the refresh drops the picked run, and a stopped job shows 0 minutes left. Task S3.Fx fixes both and S3.Rj-1. None of this touches stored data.
 - 2026-12-22 (owner): REVIEW item 9 now asks the reviewer to time a changed query on a table of the real size. S3.Ri read the slow S3.Ft delete and reported 0 findings.
+- S3.Fx: `list_runs` stores `start`, the index of that `run_start` in the events list after blank lines and a cut last line are skipped. `events_for_run` takes that index. The run list value `DOWNLOAD_LATEST_RUN` is -1 and follows `runs[-1]` on each refresh; other options are start positions, newest first. A stopped or failed job with units left has `time_left_hours` None; a stopped or failed job that finished every unit still shows 0.0. The jobs table progress column is `units_done / to_pull`. Row counts use thousands separators. `st.fragment` is called as a function around `_draw_run`. The S3.Fw line that refreshed with a meta tag is superseded.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -198,6 +199,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - B§10 says a document is stored only with an acceptance date on or before 2026-04-30. PLAN S3.Fr stores a document with no acceptance header in raw, with `parse_status` `no_header`. Export still omits that row.
 - RUNBOOK §6.3 listed `pull_rates --years 2023 2024 2025` and left 2026 for S3.4. PLAN S3.Fv runs `--years 2023 2024 2025 2026` inside `python -m v2.downloads`.
 - BUILD §9 lists the GUI as `app/gui.py`. PLAN S3.Fw adds a separate page `app/downloads.py` that reads only `data/progress.jsonl`.
+- BUILD §0.3 and AGENTS.md allow only `st.cache_data` as a GUI decorator. PLAN S3.Fx refreshes the download page with `st.fragment`.
 
 ## Open problems and questions for the owner
 - 2026-12-22: the S3.Fn question is answered (choice A) and implemented; see Decisions.
@@ -272,3 +274,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 S3.Fv: progress events go to `data/progress.jsonl`; `python -m v2.downloads` runs the Stage 3 jobs in order. 443 passed.
 - 2026-12-22 S3.Fw: download dashboard reads `data/progress.jsonl` and refreshes every 30 seconds. 457 passed.
 - 2026-12-22 S3.Rj: review of S3.Fu, S3.Fv and S3.Fw. 0 A, 1 B. 457 passed.
+- 2026-12-22 S3.Fx: dashboard fragment refresh, run pick by start position, unknown time left on a stopped job. 463 passed.

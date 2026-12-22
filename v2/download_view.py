@@ -34,10 +34,14 @@ def read_events(path: Path) -> list[dict]:
 
 
 def list_runs(events: list[dict]) -> list[dict]:
-    """Each run_start opens a run. The latest run is last."""
+    """Each run_start opens a run. The latest run is last.
+
+    `start` is the index of that run_start in `events`, so two runs that
+    share a run_id stay apart.
+    """
     runs = []
     current = None
-    for event in events:
+    for index, event in enumerate(events):
         kind = event.get("kind")
         if kind == "run_start":
             if current is not None:
@@ -45,6 +49,7 @@ def list_runs(events: list[dict]) -> list[dict]:
                 current["ended"] = event["at"]
             current = {
                 "run_id": event["run_id"],
+                "start": index,
                 "started": event["at"],
                 "jobs": list(event.get("jobs") or []),
                 "ended": None,
@@ -66,17 +71,15 @@ def list_runs(events: list[dict]) -> list[dict]:
     return runs
 
 
-def events_for_run(events: list[dict], run_id: str) -> list[dict]:
-    """Lines of one run, from its run_start through run_end or run_stop."""
-    chosen = []
-    inside = False
-    for event in events:
+def events_for_run(events: list[dict], start: int) -> list[dict]:
+    """Lines of one run, from the run_start at this events index."""
+    if start < 0 or start >= len(events):
+        return []
+    if events[start].get("kind") != "run_start":
+        return []
+    chosen = [events[start]]
+    for event in events[start + 1 :]:
         kind = event.get("kind")
-        if not inside:
-            if kind == "run_start" and event.get("run_id") == run_id:
-                inside = True
-                chosen.append(event)
-            continue
         if kind == "run_start":
             break
         chosen.append(event)
