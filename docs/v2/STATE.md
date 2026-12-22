@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17`. Meanwhile the builder built S3.Fs; next is review S3.Rh in the workshop, then STOP for S3.3.
+- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17`. S3.Rh reviewed S3.Fs: 0 A, 2 B. STOP for S3.3.
 
 ## Last task
-- 2026-12-22: S3.Fs. Every `pull_*` job prints flushed start, unit and end progress lines. Files: `v2/progress.py`, `v2/received.py`, `v2/sec_unit.py`, `v2/pull_stocks.py`, `v2/pull_options.py`, `v2/pull_tiingo.py`, `v2/pull_rates.py`, `v2/pull_sec.py`, `v2/stock_batch.py`, `v2/option_batch.py`, `v2/option_store.py`, `v2/tiingo_store.py`, `v2/sec_store.py`, `v2/rate_rows.py`, `v2/sec_filings.py`, `v2/sec_facts.py`, `tests/test_progress.py`, `tests/test_received.py`, `tests/test_pull_stocks.py`, `tests/test_pull_options.py`, `tests/test_pull_tiingo.py`, `tests/test_pull_rates.py`, `tests/test_pull_sec.py`, `docs/v2/RUNBOOK.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 424 passed.
+- 2026-12-22: S3.Rh. Review of S3.Fs progress lines. 0 A, 2 B (`docs/v2/reviews/S3.Rh.md`). Files: `docs/v2/reviews/S3.Rh.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 424 passed.
 
 ## Next
-- S3.Rh [AGENT]: review of S3.Fs, then STOP for S3.3.
+- S3.3 [DAN]: read `docs/v2/reviews/S3.Rh.md`, then finish the full downloads in RUNBOOK §6.3.
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 424 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -249,3 +249,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 S3.Fq: raw upserts load a DataFrame; option, stock and Tiingo units write in one transaction. 403 passed.
 - 2026-12-22 S3.Fr: holdout `3 Mo` is not parsed; missing document header is `no_header`; holdout document log is `empty` / `holdout`. 408 passed.
 - 2026-12-22 S3.Rg: review of S3.Fq and S3.Fr. 0 A, 0 B. 408 passed.
+- 2026-12-22 S3.Fs: every `pull_*` job prints flushed start, unit and end progress lines. 424 passed.
