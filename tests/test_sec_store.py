@@ -5,6 +5,24 @@ from datetime import date, datetime
 from v2 import db, config, sec_store
 
 
+class Recorded:
+    """Records SQL text so a test can see each statement the store sends."""
+
+    def __init__(self, con):
+        self._con = con
+        self.statements = []
+
+    def execute(self, sql, params=None):
+        self.statements.append(sql)
+        if params is None:
+            return self._con.execute(sql)
+        return self._con.execute(sql, params)
+
+    def executemany(self, sql, rows):
+        self.statements.append(sql)
+        return self._con.executemany(sql, rows)
+
+
 def _con():
     con = db.connect(":memory:")
     db.run_sql_file(con, config.RAW_SCHEMA)
@@ -73,3 +91,23 @@ def test_a_document_refetch_with_a_null_field_keeps_the_stored_value() -> None:
         "February 1, 2024",
         "unreadable",
     )
+
+
+def test_drop_missing_facts_does_not_bind_one_group_per_stored_row() -> None:
+    con = _con()
+    rows = [
+        (1, "Revenues", "USD", date(2020, 1, 1), date(2020, 3, 31), "A-1", 1.0, 2020, "Q1", "10-Q", date(2020, 4, 1)),
+        (1, "Revenues", "USD", date(2020, 4, 1), date(2020, 6, 30), "A-2", 2.0, 2020, "Q2", "10-Q", date(2020, 7, 1)),
+        (1, "Revenues", "USD", date(2020, 7, 1), date(2020, 9, 30), "A-3", 3.0, 2020, "Q3", "10-Q", date(2020, 10, 1)),
+        (1, "Assets", "USD", date(2020, 1, 1), date(2020, 3, 31), "A-1", 4.0, 2020, "Q1", "10-Q", date(2020, 4, 1)),
+        (1, "Assets", "USD", date(2020, 4, 1), date(2020, 6, 30), "A-2", 5.0, 2020, "Q2", "10-Q", date(2020, 7, 1)),
+    ]
+    sec_store.replace_facts(con, 1, rows)
+    recorded = Recorded(con)
+    deleted = sec_store._drop_missing_facts(recorded, 1, rows)
+    assert deleted == 0
+    assert recorded.statements
+    for sql in recorded.statements:
+        assert sql.count("(?, ?, ?, ?, ?)") != len(rows)
+    left = con.execute("SELECT COUNT(*) FROM sec_fact").fetchone()[0]
+    assert left == 5

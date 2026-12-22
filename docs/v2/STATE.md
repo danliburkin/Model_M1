@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17` (Tiingo, then SEC). Meanwhile the builder builds S3.Fu, S3.Fv, S3.Fw and review S3.Rj in the workshop, then STOP for S3.3.
+- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17` (Tiingo, then SEC). Meanwhile the builder builds S3.Fv, S3.Fw and review S3.Rj in the workshop, then STOP for S3.3.
 
 ## Last task
-- 2026-12-22: S3.Ri. Review of S3.Ft progress counts and delete results. 0 A, 0 B (`docs/v2/reviews/S3.Ri.md`). Files: `docs/v2/reviews/S3.Ri.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 433 passed.
+- 2026-12-22: S3.Fu. Restored the S3.Fq delete lookup for option bars and SEC facts: SELECT the unit's stored keys, find missing keys in Python, DELETE only those keys; the deleted count is the number of keys deleted. Empty facts still DELETE the CIK. Other S3.Ft delete counts stay. Files: `v2/option_store.py`, `v2/sec_store.py`, `tests/test_option_store.py`, `tests/test_sec_store.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 435 passed.
 
 ## Next
-- S3.Fu [AGENT]: restore the S3.Fq delete lookup for option bars and SEC facts.
+- S3.Fv [AGENT]: append progress events to `data/progress.jsonl` and add the `python -m v2.downloads` runner.
 
 ## Test status
-- 2026-12-22: `python -m pytest -q` — 433 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-22: `python -m pytest -q` — 435 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -152,7 +152,8 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 (owner): every `pull_*` job prints its progress: units planned, done and to pull; one line per unit with rows received and rows written; totals at the end (B§10.9, task S3.Fs). S3.3 run 1 printed nothing for 16 hours, and the database cannot be read while a job holds its lock.
 - 2026-12-22 (owner): S3.3 run 1 (lab at `efc2c2a`, runner `s33_downloads.sh`) was stopped at 13:58 local. Stocks: 482 units ok. Rates 2023 to 2025: ok. Options: 3,444 of 3,904 units ok, last unit finished 11:58 UTC. Tiingo and SEC: not started. No `error` rows. Run 2 (lab at `f835b17`, runner `s33_downloads2.sh`) started at 14:17:36 local. The first runner's exit lines showed the exit code of `date`, not of the job, so `job_log` is the record of run 1.
 - S3.Fs: start line is `{job} planned=N done=N to_pull=N`. A unit line is `{HH:MM:SS} UTC {job} {n}/{to_pull} {args}: {status}, received …; wrote …` plus deleted, holdout and note when those apply, then `{seconds} s`. The end line is `{job} end ok=N empty=N error=N; received …; wrote …; {minutes} min` and is printed before a non-zero exit. SEC uses job name `pull_sec`. Received counts parsed rows before filters: stock bars for that query; option contracts and bars; Treasury CSV rows; Tiingo rows; SEC filing rows, one document, or fact items under the stored tags. Written counts unique keys sent to each table. Holdout is a date after 2026-04-30. The S3.Fa count lines and the Tiingo 404 ticker list stay, and those lines are flushed too. The option-bar and facts received counts are superseded 2026-12-22 by S3.Ft.
-- S3.Ft: `received.option_bars` counts only the symbols in that bar batch, the same symbols `option_rows.bar_rows` reads. A malformed bar on any other symbol is skipped, so the pair can still log `ok`. The option fixture still lists `AAPL250417C00180000`, which is not kept, so the progress line is `received 8 contracts, 4 bars`. Facts `parsed_count` walks every tag and unit; the companyfacts fixture prints `received 6 facts`. `holdout_rows` still counts only `FACT_TAGS`, so that fixture still drops 1 holdout. Each deleted count is `db.delete_count`: DuckDB 1.1.3 `DELETE` returns one row named `Count`. `option_store._drop_unused` runs the unused-contract `DELETE` once.
+- S3.Ft: `received.option_bars` counts only the symbols in that bar batch, the same symbols `option_rows.bar_rows` reads. A malformed bar on any other symbol is skipped, so the pair can still log `ok`. The option fixture still lists `AAPL250417C00180000`, which is not kept, so the progress line is `received 8 contracts, 4 bars`. Facts `parsed_count` walks every tag and unit; the companyfacts fixture prints `received 6 facts`. `holdout_rows` still counts only `FACT_TAGS`, so that fixture still drops 1 holdout. Each deleted count is `db.delete_count`: DuckDB 1.1.3 `DELETE` returns one row named `Count`. `option_store._drop_unused` runs the unused-contract `DELETE` once. The option-bar and facts delete lookup is superseded 2026-12-22 by S3.Fu.
+- S3.Fu: `_delete_missing_bars` and `_drop_missing_facts` SELECT the unit's stored keys, drop keys missing from the new payload in Python, and `executemany` DELETE only those keys. The deleted count is `len(drop)`. An empty facts payload still `DELETE FROM sec_fact WHERE cik = ?` and uses `db.delete_count`. `_drop_unused`, stocks, Tiingo, rates and SEC filings keep the S3.Ft `delete_count` path.
 - 2026-12-22 (owner): triage of S3.Rh (0 A, 2 B) and Claude's review of `488e14a`. Accepted as task S3.Ft: S3.Rh-1 (count only the symbols the store path reads), S3.Rh-2 (facts received counts every companyfacts item), and two from Claude's review: each deleted count comes from the DELETE result instead of a COUNT query before it (in options that query ran twice per unit, about 0.4 s each on 8.4 million bars), and the Tiingo 404 test asserts the exact 404 list again.
 - 2026-12-22 (owner): S3.3 run 2: options finished at 14:44:49 local with exit 0 (460 units in 27 minutes); Tiingo started at 14:44:49.
 - 2026-12-22 (owner): parallel downloads by provider recorded as L1 under PLAN "Later (not scheduled)".
@@ -259,3 +260,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 S3.Fs: every `pull_*` job prints flushed start, unit and end progress lines. 424 passed.
 - 2026-12-22 S3.Rh: review of S3.Fs progress lines. 0 A, 2 B. 424 passed.
 - 2026-12-22 S3.Ft: option-bar received counts the batch; facts received counts every item; deleted counts come from DELETE. 433 passed.
+- 2026-12-22 S3.Ri: review of S3.Ft progress counts and delete results. 0 A, 0 B. 433 passed.
