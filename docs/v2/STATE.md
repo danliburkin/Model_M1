@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. The owner answered the S3.Fn stop (choice A, 2026-12-22). Next: finish S3.Fn without `smile_fit.dividend_in_window` in the comparison, then S3.Fo, S3.Fp and S3.Rf, then STOP for S3.3.
+- Stage: 3. S3.Fn is done. Next: S3.Fo, then S3.Fp and S3.Rf, then STOP for S3.3.
 
 ## Last task
-- 2026-12-21: S3.Fn not done. Wrote `tests/test_timing.py`: one fixture, t = 2024-06-10, full build against a build after every row after t is removed. `option_iv`, `surface_feature`, `coverage` and `panel_day` match. `smile_fit.dividend_in_window` is True with a 2024-06-12 dividend and False after that row is dropped. No production code change. Files: `tests/test_timing.py`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 1 failed, 391 passed.
+- 2026-12-22: S3.Fn. Finished `tests/test_timing.py`: one fixture, t = 2024-06-10, full build against a build after every row after t is removed. Rows dated t or earlier match for `option_iv`, `smile_fit` (every column except `dividend_in_window`), `surface_feature`, `coverage` and `panel_day`. No production code change. Files: `tests/test_timing.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 392 passed.
 
 ## Next
-- S3.Fn [AGENT]: timing tests, every column except `smile_fit.dividend_in_window` (choice A).
+- S3.Fo [AGENT]: purge in sessions (`FORWARD_SESSIONS` in `research/splits.py`).
 
 ## Test status
-- 2026-12-21: `python -m pytest -q` — 1 failed, 391 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode). The failure is `tests/test_timing.py::test_rows_on_or_before_t_ignore_later_rows`.
+- 2026-12-22: `python -m pytest -q` — 392 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -142,6 +142,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Fl: `HTTP_MAX_TRIES` stays 4. Backoff wait after try n is `min(HTTP_BACKOFF_CAP_S, HTTP_BACKOFF_BASE_S * 2^(n-1))`, with base 30 s and cap 60 s, so the waits are 30, 60, 60. `Retry-After` is a non-negative number of seconds, header name case-insensitive; that wait replaces backoff and is not capped at 60. A missing header, a negative value, or an HTTP-date uses backoff. The wait budget `HTTP_RETRY_WAIT_S` is 180 and counts only retry sleeps, not pace sleeps. A wait that would push the sum over 180 raises `retry budget spent` and does not sleep. After the fourth failed try the call raises even if wait budget remains. The next try still obeys `pace_s`. `HTTP_WAIT_429_S` and `HTTP_WAIT_NETWORK_S` are removed. The S0.5 line that waited 60 s on 429, and the S3.Fi line that waited 30 s on every network retry, are superseded. The S0.5 and S3.Fi tests that encoded those waits now expect backoff or `Retry-After`.
 - S3.Fm: raw provider tables upsert with `db.upsert_keep`. A NULL incoming field keeps the stored value; a non-NULL incoming field replaces it. A refetch still drops a date, accession or fact key that the new payload does not contain, and an empty payload still clears that unit. `option_contract.kept` and `drop_reason`, and `sec_document.parse_status`, are written even when the new value is NULL, because NULL there is a kept contract or a readable document. `session.prev_date` and `session.next_date` are recomputed each calendar run, including the first and last NULL. `cik_map`, `member_day` and `ticker_alias` still delete the table, then insert. `db.replace_rows` and `export.sql` stay `INSERT OR REPLACE`: research tables are rebuilt, and a computed NULL is the new value. `keys.read` returns `os.environ.get`. `main()` still loads dotenv. Tests patch `keys.read`. The calendar temp table is created from `v2/sql/session_stage.sql`.
 - 2026-12-22 (owner): answer to the S3.Fn stop, choice A. `smile_fit.dividend_in_window` looks ahead by its P§3.1 definition (an ex-date in (t, expiry]) and is a reporting column only: `surface_drops` and `checks coverage` count it, and no feature, label, filter or study reads it. B§10.6 therefore compares every other `smile_fit` column and the other four tables in full, without this flag. A later task that reads the flag outside reporting needs an owner decision first. Choice C would change the P§3.1 definition; choice B would only hide the case in the fixture.
+- S3.Fn: the timing comparison lists every `smile_fit` column except `dividend_in_window`. The fixture still stores a 2024-06-12 dividend, so a later change that puts the flag back into the match would fail. `panel_day` is the research view, read after `surface.run`.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -171,9 +172,8 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - B§10.5 does not name columns whose NULL is a status. S3.Fm still writes NULL `drop_reason`, `parse_status`, `prev_date` and `next_date`.
 
 ## Open problems and questions for the owner
-- 2026-12-22: the S3.Fn question is answered (choice A); see Decisions.
+- 2026-12-22: the S3.Fn question is answered (choice A) and implemented; see Decisions.
 - 2026-12-21: the S3.Fh question is answered (choice B) and implemented; see Decisions.
-- 2026-12-21: S3.Fn. B§10.6 and PLAN S3.Fn require `smile_fit` rows dated t or earlier to match after every row after t is removed. BUILD F9 sets `dividend_in_window` from an ex-date in (t, expiry]. Protocol §0 says every input to a forecast for date t uses only data dated t or earlier; BUILD §5 binds like the protocol. On the timing fixture, `option_iv`, `surface_feature`, `coverage` and `panel_day` match, and `smile_fit.dividend_in_window` does not. Choose A, B or C in `.ralph/STOP`.
 
 ## Stage summaries
 - Stage 2 (pilot), 2026-12-19. What exists: option contracts and bars (S2.1), Treasury 3-month yields (S2.2), the research copy (S2.3), Black–Scholes price and implied vol (S2.4), surface features and coverage (S2.5), the synthetic test (S2.6), the pilot checks (S2.7) and the Surface page (S2.8). How to run: RUNBOOK §6.2. Known limits: the median member TEAM had no usable pilot session (owner decision 2026-12-19); option resume ignores the date window until S3.0a. Tests: 239 passed.
@@ -229,3 +229,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-21 S3.Fl: http retries with exponential backoff, honours Retry-After seconds, and raises when the try or wait budget is spent. 381 passed.
 - 2026-12-21 S3.Fm: raw upserts keep a stored value when a refetch field is NULL; source scan covers the clock, fill and DDL rules. 391 passed.
 - 2026-12-21: S3.Fn not done. Timing test matches four tables; `smile_fit.dividend_in_window` follows F9 and looks past t. 1 failed, 391 passed.
+- 2026-12-22 S3.Fn: timing test compares every column except `smile_fit.dividend_in_window`. 392 passed.

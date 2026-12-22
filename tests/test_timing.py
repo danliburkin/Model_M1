@@ -1,4 +1,8 @@
-"""B§10.6: rows dated t or earlier do not change when later rows are removed."""
+"""B§10.6: rows dated t or earlier do not change when later rows are removed.
+
+smile_fit.dividend_in_window is left out: P§3.1 sets it from an ex-date
+after t, and it is only reported (owner choice A, 2026-12-22).
+"""
 
 import math
 from datetime import date, timedelta
@@ -188,7 +192,10 @@ def _rows_through(con, day: date) -> dict:
         ).fetchall(),
         "smile_fit": con.execute(
             """
-            SELECT * FROM smile_fit WHERE date <= ?
+            SELECT
+                underlying, date, expiry, days, t_years, a, b, c,
+                n_points, n_left, n_right, k_min, k_max, dispersion, status
+            FROM smile_fit WHERE date <= ?
             ORDER BY underlying, date, expiry
             """,
             [day],
