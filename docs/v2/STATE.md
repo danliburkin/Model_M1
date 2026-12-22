@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Ri reviewed S3.Ft: 0 A, 0 B. STOP for S3.3. Lab run 2 at `f835b17` had finished options and started Tiingo.
+- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17` (Tiingo, then SEC). Meanwhile the builder builds S3.Fu, S3.Fv, S3.Fw and review S3.Rj in the workshop, then STOP for S3.3.
 
 ## Last task
 - 2026-12-22: S3.Ri. Review of S3.Ft progress counts and delete results. 0 A, 0 B (`docs/v2/reviews/S3.Ri.md`). Files: `docs/v2/reviews/S3.Ri.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 433 passed.
 
 ## Next
-- S3.3 [DAN]: full downloads in RUNBOOK §6.3, except the 2026 rates.
+- S3.Fu [AGENT]: restore the S3.Fq delete lookup for option bars and SEC facts.
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 433 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -156,6 +156,9 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 (owner): triage of S3.Rh (0 A, 2 B) and Claude's review of `488e14a`. Accepted as task S3.Ft: S3.Rh-1 (count only the symbols the store path reads), S3.Rh-2 (facts received counts every companyfacts item), and two from Claude's review: each deleted count comes from the DELETE result instead of a COUNT query before it (in options that query ran twice per unit, about 0.4 s each on 8.4 million bars), and the Tiingo 404 test asserts the exact 404 list again.
 - 2026-12-22 (owner): S3.3 run 2: options finished at 14:44:49 local with exit 0 (460 units in 27 minutes); Tiingo started at 14:44:49.
 - 2026-12-22 (owner): parallel downloads by provider recorded as L1 under PLAN "Later (not scheduled)".
+- 2026-12-22 (owner): Claude's review of `0c751c3` (S3.Ft). The deleted counts of `_drop_unused`, stocks, Tiingo, rates and SEC filings are fine. `option_store._delete_missing_bars` and `sec_store._drop_missing_facts` now send one placeholder group per stored row in a single DELETE; on 8.4 million bars with DuckDB 1.1.3 this step took 0.16 s for a 2,400-bar unit and 1.87 s for a 24,000-bar unit, against 0.01 s and 0.04 s for the S3.Fq lookup, whose count was already exact. The S3.Ft text was too broad. Task S3.Fu restores the lookup.
+- 2026-12-22 (owner): download dashboard approved: progress file `data/progress.jsonl`, runner `python -m v2.downloads`, browser page `app/downloads.py` in Streamlit (tasks S3.Fv and S3.Fw). Django and a JavaScript page were considered. Django is a new package (B§2.1) and a whole web framework for one read-only page; a JavaScript page adds a second language and a hand-written web server. The progress file keeps either open for later.
+- 2026-12-22 (owner): Streamlit listens on every network interface by default; `.streamlit/config.toml` binds it to 127.0.0.1 (task S3.Fw).
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
