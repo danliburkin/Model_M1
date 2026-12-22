@@ -314,6 +314,68 @@ def test_missing_raw_database_raises(tmp_path, monkeypatch) -> None:
     assert not (tmp_path / "research.duckdb").exists()
 
 
+def test_export_migrates_old_sec_document_without_exhibit_head(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(config, "RAW_DB", tmp_path / "raw.duckdb")
+    monkeypatch.setattr(config, "RESEARCH_DB", tmp_path / "research.duckdb")
+    _fill(config.RAW_DB)
+    _old_sec_document(config.RAW_DB)
+    raw = duckdb.connect(str(config.RAW_DB), read_only=True)
+    try:
+        assert "exhibit_head" not in [name for name, _type in _columns(raw, "sec_document")]
+    finally:
+        raw.close()
+    export.run()
+    raw = duckdb.connect(str(config.RAW_DB), read_only=True)
+    research = duckdb.connect(str(config.RESEARCH_DB), read_only=True)
+    try:
+        assert "exhibit_head" in [name for name, _type in _columns(raw, "sec_document")]
+        assert raw.execute(
+            "SELECT accession, exhibit_head FROM sec_document WHERE accession = 'D-ok'"
+        ).fetchone() == ("D-ok", None)
+        assert research.execute(
+            """
+            SELECT accession, exhibit_head, release_date
+            FROM sec_document
+            ORDER BY accession
+            """
+        ).fetchall() == [("D-ok", None, LAST)]
+        assert research.execute(
+            "SELECT accession FROM sec_filing ORDER BY accession"
+        ).fetchall() == [("F-ok",)]
+    finally:
+        raw.close()
+        research.close()
+
+
+def _old_sec_document(path) -> None:
+    """Replace sec_document with the table used before exhibit_head existed."""
+    con = duckdb.connect(str(path))
+    con.execute(
+        """
+        CREATE TABLE sec_document_old AS
+        SELECT accession, acceptance_header, exhibit_type, release_date, parse_status
+        FROM sec_document
+        """
+    )
+    con.execute("DROP TABLE sec_document")
+    con.execute(
+        """
+        CREATE TABLE sec_document (
+            accession VARCHAR PRIMARY KEY,
+            acceptance_header VARCHAR,
+            exhibit_type VARCHAR,
+            release_date DATE,
+            parse_status VARCHAR
+        )
+        """
+    )
+    con.execute("INSERT INTO sec_document SELECT * FROM sec_document_old")
+    con.execute("DROP TABLE sec_document_old")
+    con.close()
+
+
 def _fill(path) -> None:
     con = duckdb.connect(str(path))
     db.run_sql_file(con, config.RAW_SCHEMA)

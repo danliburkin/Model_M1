@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Fo is done. Next: S3.Fp, then S3.Rf, then STOP for S3.3.
+- Stage: 3. S3.Fp is done. Next: S3.Rf, then STOP for S3.3.
 
 ## Last task
-- 2026-12-22: S3.Fo. `research/splits.py` uses `FORWARD_SESSIONS` for the purge checks and the anchor step. Tests check `PURGE_SESSIONS ≥ FORWARD_SESSIONS`, that H-S1's 5-session label uses `HS1_FOLD_GAP` = 6, and that `v2/` and `research/` do not use `src/model.py` PurgedKFold. Stage 0 folds still pass. Files: `research/splits.py`, `tests/test_splits.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 396 passed.
+- 2026-12-22: S3.Fp. `export` applies `raw_schema.sql` to raw on a writable connection, closes it, then attaches raw read-only. A raw database whose `sec_document` has no `exhibit_head` gains the column and copies the rows (`exhibit_head` NULL until documents are fetched again). Files: `v2/export.py`, `tests/test_export.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 397 passed.
 
 ## Next
-- S3.Fp [AGENT]: export applies `raw_schema.sql` before attaching raw read-only.
+- S3.Rf [AGENT]: review of S3.Fj, S3.Fk, S3.Fl, S3.Fm, S3.Fn, S3.Fo and S3.Fp.
 
 ## Test status
-- 2026-12-22: `python -m pytest -q` — 396 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-22: `python -m pytest -q` — 397 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -144,6 +144,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 (owner): answer to the S3.Fn stop, choice A. `smile_fit.dividend_in_window` looks ahead by its P§3.1 definition (an ex-date in (t, expiry]) and is a reporting column only: `surface_drops` and `checks coverage` count it, and no feature, label, filter or study reads it. B§10.6 therefore compares every other `smile_fit` column and the other four tables in full, without this flag. A later task that reads the flag outside reporting needs an owner decision first. Choice C would change the P§3.1 definition; choice B would only hide the case in the fixture.
 - S3.Fn: the timing comparison lists every `smile_fit` column except `dividend_in_window`. The fixture still stores a 2024-06-12 dividend, so a later change that puts the flag back into the match would fail. `panel_day` is the research view, read after `surface.run`.
 - S3.Fo: `research/splits.py` reads `FORWARD_SESSIONS` from `research.features`. The purge checks and `is_anchor` use that constant. `PURGE_SESSIONS` stays `FIRST_TEST_START - FIRST_TRAIN_END` (6), and the runtime check still requires that value to be 6. H-S1 reuses `make_folds`, so its gap is `PURGE_SESSIONS`, which equals `HS1_FOLD_GAP`. The B§10.7 test `PURGE_SESSIONS ≥ FORWARD_SESSIONS` holds on the Stage 0 constants (6 ≥ 5).
+- S3.Fp: `export` opens raw writable, applies `raw_schema.sql`, and closes that connection before attaching raw read-only. The apply runs before `research.duckdb` is deleted, so a schema error leaves the previous research file. An old `sec_document` row keeps `exhibit_head` NULL until documents are fetched again.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -171,6 +172,8 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S0.5 waited 60 s on every 429, and a 5xx had no extra wait. S3.Fl waits `Retry-After` when that header is a number of seconds, otherwise backoff, for 429, 5xx and network errors.
 - BUILD F3.5 and AGENTS.md say every write is `INSERT OR REPLACE`. PLAN S3.Fm and B§10.5 upsert raw provider rows with COALESCE, so a stored non-NULL value is not replaced with NULL.
 - B§10.5 does not name columns whose NULL is a status. S3.Fm still writes NULL `drop_reason`, `parse_status`, `prev_date` and `next_date`.
+- BUILD §1 says `raw.duckdb` is written only by download jobs. PLAN S3.Fp has `export` apply `raw_schema.sql` to raw, which can add `sec_document.exhibit_head`.
+- BUILD F8 lists `research_schema.sql`, the copy, and `views.sql`. PLAN S3.Fp applies `raw_schema.sql` first.
 
 ## Open problems and questions for the owner
 - 2026-12-22: the S3.Fn question is answered (choice A) and implemented; see Decisions.
@@ -232,3 +235,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-21: S3.Fn not done. Timing test matches four tables; `smile_fit.dividend_in_window` follows F9 and looks past t. 1 failed, 391 passed.
 - 2026-12-22 S3.Fn: timing test compares every column except `smile_fit.dividend_in_window`. 392 passed.
 - 2026-12-22 S3.Fo: `research/splits.py` uses `FORWARD_SESSIONS`; purge and H-S1 gap tests. 396 passed.
+- 2026-12-22 S3.Fp: `export` applies `raw_schema.sql` before attaching raw read-only. 397 passed.

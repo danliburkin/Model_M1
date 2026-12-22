@@ -25,6 +25,7 @@ def run() -> dict[str, dict[str, object]]:
     """Recreate the research database, copy, build views, and return the snapshot."""
     if not config.RAW_DB.exists():
         raise RuntimeError("raw database is missing")
+    _apply_raw_schema()
     _clear(config.RESEARCH_DB)
     con = db.connect("research")
     try:
@@ -34,6 +35,14 @@ def run() -> dict[str, dict[str, object]]:
         con.close()
     _print(counts)
     return counts
+
+
+def _apply_raw_schema() -> None:
+    con = db.connect("raw")
+    try:
+        db.run_sql_file(con, config.RAW_SCHEMA)
+    finally:
+        con.close()
 
 
 def _build(con) -> None:
