@@ -66,31 +66,35 @@ def _store(con, item: tuple, bars: list[tuple], started, clock) -> int:
 
 def replace_segment(con, item: tuple, bars: list[tuple]) -> int:
     """Upsert this segment's rows, then drop dates the response no longer has."""
-    own = [row for row in bars if row[0] == item[0] and item[2] <= row[1] <= item[3]]
-    db.upsert_keep(
-        con,
-        "tiingo_daily",
-        (
-            "ticker",
-            "date",
-            "open",
-            "high",
-            "low",
-            "close",
-            "volume",
-            "adj_open",
-            "adj_high",
-            "adj_low",
-            "adj_close",
-            "adj_volume",
-            "div_cash",
-            "split_factor",
-        ),
-        ("ticker", "date"),
-        own,
-    )
-    _drop_missing_tiingo(con, item, own)
-    return len(own)
+
+    def write() -> int:
+        own = [row for row in bars if row[0] == item[0] and item[2] <= row[1] <= item[3]]
+        db.upsert_keep(
+            con,
+            "tiingo_daily",
+            (
+                "ticker",
+                "date",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "adj_open",
+                "adj_high",
+                "adj_low",
+                "adj_close",
+                "adj_volume",
+                "div_cash",
+                "split_factor",
+            ),
+            ("ticker", "date"),
+            own,
+        )
+        _drop_missing_tiingo(con, item, own)
+        return len(own)
+
+    return db.run_unit(con, write)
 
 
 def _drop_missing_tiingo(con, item: tuple, own: list[tuple]) -> None:

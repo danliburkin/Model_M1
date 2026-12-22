@@ -117,3 +117,33 @@ def test_replace_drops_dates_the_new_rows_left_out_and_keeps_the_rest() -> None:
         "SELECT date, close FROM tiingo_daily ORDER BY date"
     ).fetchall()
     assert found == [(date(2024, 6, 11), 8.0), (date(2024, 7, 1), 11.0)]
+
+
+def test_a_failed_segment_write_rolls_back(monkeypatch) -> None:
+    con = _con()
+    item = ("NVDA", "NVDA", date(2024, 6, 1), date(2024, 6, 30))
+    kept = (
+        "NVDA",
+        date(2024, 6, 11),
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        0.0,
+        1.0,
+    )
+
+    def boom(*_args, **_kwargs) -> None:
+        raise RuntimeError("drop failed")
+
+    monkeypatch.setattr(tiingo_store, "_drop_missing_tiingo", boom)
+    with pytest.raises(RuntimeError, match="drop failed"):
+        tiingo_store.replace_segment(con, item, [kept])
+    count = con.execute("SELECT COUNT(*) FROM tiingo_daily").fetchone()[0]
+    assert count == 0

@@ -92,3 +92,18 @@ def test_a_refetch_with_a_null_field_keeps_the_stored_value() -> None:
     stock_batch.replace_segment(con, item, [blank])
     close = con.execute("SELECT close FROM alpaca_stock_bar").fetchone()[0]
     assert close == 10
+
+
+def test_a_failed_segment_write_rolls_back(monkeypatch) -> None:
+    con = _con()
+    item = ("AAPL", "AAPL", "raw", date(2024, 6, 3), date(2024, 6, 4))
+    first = ("AAPL", date(2024, 6, 3), "raw", 1, 1, 1, 10, 1, 1, 1)
+
+    def boom(*_args, **_kwargs) -> None:
+        raise RuntimeError("drop failed")
+
+    monkeypatch.setattr(stock_batch, "_drop_missing_stock", boom)
+    with pytest.raises(RuntimeError, match="drop failed"):
+        stock_batch.replace_segment(con, item, [first])
+    count = con.execute("SELECT COUNT(*) FROM alpaca_stock_bar").fetchone()[0]
+    assert count == 0

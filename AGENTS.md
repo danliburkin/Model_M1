@@ -26,7 +26,7 @@ Read first: `docs/v2/STATE.md`, then `docs/v2/PLAN.md`. Spec: `docs/v2/BUILD.md`
   - Every constant lives in `v2/config.py`.
   - Dependencies are only those in `pyproject.toml`. A new one needs the owner (STATE.md, Open problems).
 - **HTTP.** Every function takes `get=requests.get`; tests pass a fake. Keys come from environment variables loaded by `python-dotenv` in `main()` only. Never log or print them.
-- **Database.** Raw provider writes use `db.upsert_keep` (`ON CONFLICT` with `COALESCE`), so a NULL does not replace a stored value. Research rebuilds still use `INSERT OR REPLACE`. A rerun never duplicates rows.
+- **Database.** Raw provider writes use `db.upsert_keep` (`ON CONFLICT` with `COALESCE` from a DataFrame), so a NULL does not replace a stored value. Research rebuilds still use `INSERT OR REPLACE`. A rerun never duplicates rows.
 - **Tests.**
   - Every module has `tests/test_<module>.py`.
   - Tests never use the network or files under `data/`.
@@ -87,3 +87,4 @@ Read first: `docs/v2/STATE.md`, then `docs/v2/PLAN.md`. Spec: `docs/v2/BUILD.md`
 - 2026-12-22: S3.Fn timing test lists `smile_fit` columns and leaves out `dividend_in_window` (owner choice A). The fixture keeps a dividend after t, so putting the flag back into the match fails. `panel_day` is a view; `surface.run` does not write it.
 - 2026-12-22: `research/splits.py` uses `FORWARD_SESSIONS` from `research.features` for the purge (`train_end + FORWARD_SESSIONS < test_start`) and for `is_anchor`. `PURGE_SESSIONS` is 6. H-S1 reuses `make_folds`, so the gap is `HS1_FOLD_GAP`. `tests/test_splits.py` scans `v2/` and `research/` for `PurgedKFold`.
 - 2026-12-22: `export` applies `raw_schema.sql` to raw on a writable connection, then closes it, then attaches raw read-only. An old `sec_document` without `exhibit_head` gains the column; copied values are NULL until documents are fetched again.
+- 2026-12-22: `db.upsert_keep` inserts from a DataFrame. DuckDB 1.1.3 rejects pandas `str` and stores a numeric NaN unless the value is object `None`. Duplicate keys in one INSERT raise, so the last row of each key is kept first. `db.run_unit` wraps one download unit; a nested `begin` raises.

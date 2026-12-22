@@ -62,19 +62,77 @@ def upsert_keep(
     """Insert rows. On a key clash, a NULL does not replace a stored value.
 
     Columns named in replace are written even when the new value is NULL.
-    Empty rows write nothing.
+    Duplicate keys in the batch keep the last row. Empty rows write nothing.
     """
     if not rows:
         return
+    unique = _last_rows(rows, columns, keys)
+    frame = _upsert_frame(con, table, columns, unique)
+    registered = f"_{table}_upsert"
     names = ", ".join(columns)
-    marks = ", ".join(["?"] * len(columns))
     conflict = ", ".join(keys)
     updates = _keep_updates(table, columns, keys, replace)
-    sql = (
-        f"INSERT INTO {table} ({names}) VALUES ({marks}) "
-        f"ON CONFLICT ({conflict}) DO UPDATE SET {updates}"
-    )
-    con.executemany(sql, rows)
+    con.register(registered, frame)
+    try:
+        con.execute(
+            f"INSERT INTO {table} ({names}) SELECT {names} FROM {registered} "
+            f"ON CONFLICT ({conflict}) DO UPDATE SET {updates}"
+        )
+    finally:
+        con.unregister(registered)
+
+
+def run_unit(con: duckdb.DuckDBPyConnection, write) -> object:
+    """Run write() in one transaction. A failure rolls the unit back."""
+    con.begin()
+    try:
+        result = write()
+    except Exception:
+        con.rollback()
+        raise
+    con.commit()
+    return result
+
+
+def _last_rows(rows: list, columns: tuple[str, ...], keys: tuple[str, ...]) -> list:
+    positions = [columns.index(name) for name in keys]
+    last = {}
+    for row in rows:
+        last[tuple(row[index] for index in positions)] = row
+    return list(last.values())
+
+
+def _upsert_frame(
+    con: duckdb.DuckDBPyConnection,
+    table: str,
+    columns: tuple[str, ...],
+    rows: list,
+) -> pd.DataFrame:
+    frame = pd.DataFrame(rows, columns=list(columns))
+    kinds = _column_types(con, table)
+    for name in columns:
+        kind = kinds[name]
+        if kind == "DATE":
+            frame[name] = pd.to_datetime(frame[name])
+        elif kind == "VARCHAR":
+            text = frame[name].astype("string")
+            frame[name] = text.astype(object).where(text.notna(), None)
+        else:
+            values = frame[name]
+            frame[name] = values.astype(object).where(pd.notna(values), None)
+    return frame
+
+
+def _column_types(con: duckdb.DuckDBPyConnection, table: str) -> dict:
+    rows = con.execute(
+        """
+        SELECT column_name, data_type
+        FROM duckdb_columns()
+        WHERE schema_name = 'main' AND table_name = ?
+        """,
+        [table],
+    ).fetchall()
+    return {name: kind for name, kind in rows}
 
 
 def _keep_updates(

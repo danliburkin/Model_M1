@@ -85,27 +85,31 @@ def _store(con, batch: list[tuple], bars: list[tuple], started, clock) -> int:
 
 def replace_segment(con, item: tuple, bars: list[tuple]) -> int:
     """Upsert this segment's bars, then drop dates the response no longer has."""
-    own = [row for row in bars if row[0] == item[0] and row[2] == item[2]]
-    db.upsert_keep(
-        con,
-        "alpaca_stock_bar",
-        (
-            "ticker",
-            "date",
-            "adjustment",
-            "open",
-            "high",
-            "low",
-            "close",
-            "volume",
-            "vwap",
-            "trades",
-        ),
-        ("ticker", "date", "adjustment"),
-        own,
-    )
-    _drop_missing_stock(con, item, own)
-    return len(own)
+
+    def write() -> int:
+        own = [row for row in bars if row[0] == item[0] and row[2] == item[2]]
+        db.upsert_keep(
+            con,
+            "alpaca_stock_bar",
+            (
+                "ticker",
+                "date",
+                "adjustment",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "vwap",
+                "trades",
+            ),
+            ("ticker", "date", "adjustment"),
+            own,
+        )
+        _drop_missing_stock(con, item, own)
+        return len(own)
+
+    return db.run_unit(con, write)
 
 
 def _drop_missing_stock(con, item: tuple, own: list[tuple]) -> None:

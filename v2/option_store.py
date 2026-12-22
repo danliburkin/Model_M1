@@ -32,18 +32,22 @@ BAR_COLUMNS = (
 
 def replace_pair(con, underlying, expiry, start, end, contracts: list, bars: list) -> int:
     """Upsert contracts and bars, then drop window bars the response no longer has."""
-    db.upsert_keep(
-        con,
-        "option_contract",
-        CONTRACT_COLUMNS,
-        ("contract",),
-        contracts,
-        replace=("kept", "drop_reason"),
-    )
-    db.upsert_keep(con, "option_bar", BAR_COLUMNS, ("contract", "date"), bars)
-    _delete_missing_bars(con, underlying, expiry, start, end, bars)
-    _drop_unused(con, underlying, expiry, contracts)
-    return len(bars)
+
+    def write() -> int:
+        db.upsert_keep(
+            con,
+            "option_contract",
+            CONTRACT_COLUMNS,
+            ("contract",),
+            contracts,
+            replace=("kept", "drop_reason"),
+        )
+        db.upsert_keep(con, "option_bar", BAR_COLUMNS, ("contract", "date"), bars)
+        _delete_missing_bars(con, underlying, expiry, start, end, bars)
+        _drop_unused(con, underlying, expiry, contracts)
+        return len(bars)
+
+    return db.run_unit(con, write)
 
 
 def _delete_missing_bars(con, underlying, expiry, start, end, bars) -> None:

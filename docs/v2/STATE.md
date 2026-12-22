@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. The S3.3 downloads run in the lab. Meanwhile the builder builds S3.Fq and S3.Fr and review S3.Rg, then STOP for S3.3.
+- Stage: 3. The S3.3 downloads run in the lab. Meanwhile the builder builds S3.Fr and review S3.Rg, then STOP for S3.3.
 
 ## Last task
-- 2026-12-22: S3.Rf. Review of S3.Fj through S3.Fp. 0 A, 3 B. Files: `docs/v2/reviews/S3.Rf.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 397 passed.
+- 2026-12-22: S3.Fq. `db.upsert_keep` writes raw rows from a pandas DataFrame with `ON CONFLICT` and `COALESCE`. Duplicate keys in one batch keep the last row. Option pair, stock segment and Tiingo segment writes run in one transaction. Files: `v2/db.py`, `v2/option_store.py`, `v2/stock_batch.py`, `v2/tiingo_store.py`, `tests/test_db.py`, `tests/test_option_store.py`, `tests/test_stock_batch.py`, `tests/test_tiingo_store.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 403 passed.
 
 ## Next
-- S3.Fq [AGENT]: faster raw writes (bulk insert per unit).
+- S3.Fr [AGENT]: S3.Rf findings 1 and 2 (holdout rates parse, missing document header, holdout document log).
 
 ## Test status
-- 2026-12-22: `python -m pytest -q` — 397 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-22: `python -m pytest -q` — 403 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -147,6 +147,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Fp: `export` opens raw writable, applies `raw_schema.sql`, and closes that connection before attaching raw read-only. The apply runs before `research.duckdb` is deleted, so a schema error leaves the previous research file. An old `sec_document` row keeps `exhibit_head` NULL until documents are fetched again.
 - 2026-12-22 (owner): triage of S3.Rf (0 A, 3 B). Accepted as task S3.Fr: S3.Rf-1 and S3.Rf-2. No change: S3.Rf-3 (an HTTP-date `Retry-After` falls back to the normal backoff, which the budget still bounds).
 - 2026-12-22 (owner): S3.Fq added. At 12:38 the running option download used half a core in disk wait, with 26% system CPU and 13% I/O wait, so saving rows is the limit. At the evening stop, after S3.Rg, the lab pulls the new code and the downloads continue with it from where they stopped. The job_log times show which units each code version wrote.
+- S3.Fq: `db.upsert_keep` loads a pandas DataFrame and runs `INSERT ... SELECT ... ON CONFLICT`. Column types come from `duckdb_columns`. DATE becomes datetime; VARCHAR goes through StringDtype then object `None`; other columns become object with `None`, so a missing number is NULL. Duplicate keys in one batch keep the last row, including when that last row has NULL. Other raw tables that already call `upsert_keep` use the same path. An option pair, a stock segment and a Tiingo segment each run in `db.run_unit` (`BEGIN` / `COMMIT`). `job_log` stays outside that transaction. A failure rolls the unit back.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -176,6 +177,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - B§10.5 does not name columns whose NULL is a status. S3.Fm still writes NULL `drop_reason`, `parse_status`, `prev_date` and `next_date`.
 - BUILD §1 says `raw.duckdb` is written only by download jobs. PLAN S3.Fp has `export` apply `raw_schema.sql` to raw, which can add `sec_document.exhibit_head`.
 - BUILD F8 lists `research_schema.sql`, the copy, and `views.sql`. PLAN S3.Fp applies `raw_schema.sql` first.
+- BUILD F3.5 stores with `INSERT OR REPLACE`. PLAN S3.Fq writes option bars, stock bars and Tiingo rows with the bulk `upsert_keep` path, one transaction per unit.
 
 ## Open problems and questions for the owner
 - 2026-12-22: the S3.Fn question is answered (choice A) and implemented; see Decisions.
@@ -238,3 +240,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 S3.Fn: timing test compares every column except `smile_fit.dividend_in_window`. 392 passed.
 - 2026-12-22 S3.Fo: `research/splits.py` uses `FORWARD_SESSIONS`; purge and H-S1 gap tests. 396 passed.
 - 2026-12-22 S3.Fp: `export` applies `raw_schema.sql` before attaching raw read-only. 397 passed.
+- 2026-12-22 S3.Rf: review of S3.Fj through S3.Fp. 0 A, 3 B. 397 passed.

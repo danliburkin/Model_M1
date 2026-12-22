@@ -300,6 +300,212 @@ def test_replace_rows_keeps_null_text_and_one_row_per_key() -> None:
     con.close()
 
 
+STOCK_COLUMNS = (
+    "ticker",
+    "date",
+    "adjustment",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "vwap",
+    "trades",
+)
+STOCK_KEYS = ("ticker", "date", "adjustment")
+OPTION_BAR_COLUMNS = (
+    "contract",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "vwap",
+    "trades",
+)
+TIINGO_COLUMNS = (
+    "ticker",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "adj_open",
+    "adj_high",
+    "adj_low",
+    "adj_close",
+    "adj_volume",
+    "div_cash",
+    "split_factor",
+)
+CONTRACT_COLUMNS = (
+    "contract",
+    "underlying",
+    "expiry",
+    "type",
+    "strike",
+    "root_symbol",
+    "size",
+    "kept",
+    "drop_reason",
+)
+
+
+def _old_upsert(con, table, columns, keys, rows, replace=()) -> None:
+    """The S3.Fm executemany path, kept here so the bulk path can be compared."""
+    if not rows:
+        return
+    names = ", ".join(columns)
+    marks = ", ".join(["?"] * len(columns))
+    conflict = ", ".join(keys)
+    updates = db._keep_updates(table, columns, keys, replace)
+    sql = (
+        f"INSERT INTO {table} ({names}) VALUES ({marks}) "
+        f"ON CONFLICT ({conflict}) DO UPDATE SET {updates}"
+    )
+    con.executemany(sql, rows)
+
+
+def _table_rows(con, table: str) -> list:
+    return con.execute(f"SELECT * FROM {table} ORDER BY 1, 2").fetchall()
+
+
+def test_bulk_upsert_stores_the_same_rows_as_the_old_path() -> None:
+    stock_first = [
+        ("AAPL", date(2024, 6, 3), "raw", 1.0, 1.0, 1.0, 10.0, 1.0, 1.0, 1),
+        ("AAPL", date(2024, 6, 4), "raw", None, 2.0, 2.0, 11.0, None, 2.0, None),
+    ]
+    stock_blank = [
+        ("AAPL", date(2024, 6, 3), "raw", None, None, None, None, None, None, None),
+        ("AAPL", date(2024, 6, 4), "raw", 3.0, None, None, 12.0, 3.0, None, 3),
+    ]
+    option_first = [
+        ("AAPL240621C00100000", date(2024, 6, 3), 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1),
+        ("AAPL240621C00100000", date(2024, 6, 4), None, None, None, 2.0, None, None, None),
+    ]
+    option_blank = [
+        ("AAPL240621C00100000", date(2024, 6, 3), None, None, None, None, None, None, None),
+    ]
+    tiingo_first = [
+        (
+            "NVDA",
+            date(2024, 6, 10),
+            1.0,
+            1.0,
+            1.0,
+            10.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            0.0,
+            1.0,
+        ),
+        (
+            "NVDA",
+            date(2024, 6, 11),
+            None,
+            None,
+            None,
+            11.0,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ),
+    ]
+    tiingo_blank = [
+        (
+            "NVDA",
+            date(2024, 6, 10),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ),
+    ]
+    contract_first = [
+        ("AAPL240621C00100000", "AAPL", date(2024, 6, 21), "C", 100.0, "AAPL", 100, False, "size"),
+    ]
+    contract_blank = [
+        ("AAPL240621C00100000", "AAPL", date(2024, 6, 21), "C", None, "AAPL", 100, True, None),
+    ]
+    old = _schema()
+    new = _schema()
+    steps = (
+        ("alpaca_stock_bar", STOCK_COLUMNS, STOCK_KEYS, stock_first, ()),
+        ("alpaca_stock_bar", STOCK_COLUMNS, STOCK_KEYS, stock_blank, ()),
+        ("option_bar", OPTION_BAR_COLUMNS, ("contract", "date"), option_first, ()),
+        ("option_bar", OPTION_BAR_COLUMNS, ("contract", "date"), option_blank, ()),
+        ("tiingo_daily", TIINGO_COLUMNS, ("ticker", "date"), tiingo_first, ()),
+        ("tiingo_daily", TIINGO_COLUMNS, ("ticker", "date"), tiingo_blank, ()),
+        (
+            "option_contract",
+            CONTRACT_COLUMNS,
+            ("contract",),
+            contract_first,
+            ("kept", "drop_reason"),
+        ),
+        (
+            "option_contract",
+            CONTRACT_COLUMNS,
+            ("contract",),
+            contract_blank,
+            ("kept", "drop_reason"),
+        ),
+    )
+    for table, columns, keys, rows, replace in steps:
+        _old_upsert(old, table, columns, keys, rows, replace)
+        db.upsert_keep(new, table, columns, keys, rows, replace)
+        assert _table_rows(new, table) == _table_rows(old, table), table
+    old.close()
+    new.close()
+
+
+def test_upsert_keep_keeps_the_last_duplicate_key() -> None:
+    con = _schema()
+    rows = [
+        ("AAPL", date(2024, 6, 3), "raw", 1.0, 1.0, 1.0, 10.0, 1.0, 1.0, 1),
+        ("AAPL", date(2024, 6, 3), "raw", 2.0, 2.0, 2.0, 11.0, 2.0, 2.0, 2),
+    ]
+    db.upsert_keep(con, "alpaca_stock_bar", STOCK_COLUMNS, STOCK_KEYS, rows)
+    found = con.execute(
+        "SELECT close, trades FROM alpaca_stock_bar"
+    ).fetchall()
+    assert found == [(11.0, 2)]
+    con.close()
+
+
+def test_run_unit_rolls_back_when_the_write_fails() -> None:
+    con = _schema()
+
+    def boom() -> None:
+        con.execute("INSERT INTO treasury_curve (date, bill_3m) VALUES ('2024-01-02', 5.0)")
+        raise RuntimeError("stop")
+
+    with pytest.raises(RuntimeError, match="stop"):
+        db.run_unit(con, boom)
+    count = con.execute("SELECT COUNT(*) FROM treasury_curve").fetchone()[0]
+    assert count == 0
+    con.close()
+
+
 def test_upsert_keep_does_not_replace_a_stored_value_with_null() -> None:
     con = _schema()
     columns = (
