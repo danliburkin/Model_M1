@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Fp is done. Next: S3.Rf, then STOP for S3.3.
+- Stage: 3. S3.Rf is done: 0 A, 3 B. STOP for S3.3.
 
 ## Last task
-- 2026-12-22: S3.Fp. `export` applies `raw_schema.sql` to raw on a writable connection, closes it, then attaches raw read-only. A raw database whose `sec_document` has no `exhibit_head` gains the column and copies the rows (`exhibit_head` NULL until documents are fetched again). Files: `v2/export.py`, `tests/test_export.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 397 passed.
+- 2026-12-22: S3.Rf. Review of S3.Fj through S3.Fp. 0 A, 3 B. Files: `docs/v2/reviews/S3.Rf.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 397 passed.
 
 ## Next
-- S3.Rf [AGENT]: review of S3.Fj, S3.Fk, S3.Fl, S3.Fm, S3.Fn, S3.Fo and S3.Fp.
+- S3.3 [DAN]: finish the full downloads in RUNBOOK §6.3. Read `docs/v2/reviews/S3.Rf.md` first.
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 397 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
