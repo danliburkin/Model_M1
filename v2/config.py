@@ -28,6 +28,10 @@ LEDGER_PATH = ROOT / "research" / "ledger.jsonl"
 FITS_PATH = ROOT / "research" / "fits.jsonl"
 CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
 PROGRESS_PATH = DATA_DIR / "progress.jsonl"
+# PLAN S3.Fw. The download dashboard refreshes on this interval.
+DOWNLOAD_REFRESH_S = 30
+DOWNLOAD_RATE_MINUTES = 30
+DOWNLOAD_STALE_MINUTES = 10
 # A line the owner added to a check file. A rewrite keeps it under the same heading.
 OWNER_NOTE_PREFIX = "EXPLAIN (owner"
 CIK_MANUAL = DATA_DIR / "cik_manual.csv"

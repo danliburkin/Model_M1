@@ -10,6 +10,7 @@ Read first: `docs/v2/STATE.md`, then `docs/v2/PLAN.md`. Spec: `docs/v2/BUILD.md`
 - One file: `python -m pytest -q tests/test_surface.py`
 - A job: `python -m v2.<module> [args]`. Jobs that download or read real data are run by the owner only.
 - GUI: `streamlit run app/gui.py`
+- Download dashboard: `streamlit run app/downloads.py`
 
 ## Code rules (the owner is new to Python and has 15 years of PL/SQL)
 - **SQL vs Python.** SQL files in `v2/sql/` do joins, filters, windows and panel views. Python does HTTP, Black–Scholes, fits and regressions.
@@ -93,3 +94,4 @@ Read first: `docs/v2/STATE.md`, then `docs/v2/PLAN.md`. Spec: `docs/v2/BUILD.md`
 - 2026-12-22: `received.option_bars(pages, symbols)` counts only those symbols. Facts `parsed_count` walks every tag; `holdout_rows` still uses `FACT_TAGS`. `db.delete_count` reads DuckDB 1.1.3's DELETE `Count`. A deleted-count test compares keys that disappeared, because a refetch can insert a new date after dropping old ones. The option fixture progress line is `received 8 contracts, 4 bars`.
 - 2026-12-22: Option-bar and facts refetch deletes SELECT the unit's stored keys, find missing keys in Python, and `executemany` DELETE only those keys. The deleted count is the number of keys deleted. Do not put one placeholder group per stored row into a single DELETE: DuckDB 1.1.3 is slow on that path. An empty facts payload still deletes the CIK with `db.delete_count`.
 - 2026-12-22: `progress.begin`, `pulled` and `end` also append one JSON line to `config.PROGRESS_PATH` and flush it. Tests redirect that path in `tests/conftest.py`. `python -m v2.downloads` runs `DOWNLOAD_JOBS` as subprocesses, continues after a non-zero exit, and writes `run_start` / `job_start` / `job_exit` / `run_end` or `run_stop`.
+- 2026-12-22: The download dashboard reads only `data/progress.jsonl`. `pull_sec` progress events use job `pull_sec`; attribute them to the runner job between `job_start` and `job_exit`. `.streamlit/config.toml` binds Streamlit to 127.0.0.1. Refresh with a meta tag, not `@st.fragment`.

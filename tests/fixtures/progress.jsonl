@@ -1,0 +1,41 @@
+{"job":"downloads","kind":"run_start","at":"2026-04-30T10:00:00Z","run_id":"20260430T100000Z","jobs":["pull_stocks","pull_rates","pull_options"]}
+{"job":"pull_stocks","kind":"job_start","at":"2026-04-30T10:00:00Z","module":"v2.pull_stocks","args":[]}
+{"job":"pull_stocks","kind":"start","at":"2026-04-30T10:00:00Z","planned":2,"done":0,"to_pull":2}
+{"job":"pull_stocks","kind":"unit","at":"2026-04-30T10:10:00Z","n":1,"to_pull":2,"args":"ticker=AAPL","status":"ok","received":{"bars":10},"written":{"alpaca_stock_bar":10},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_stocks","kind":"unit","at":"2026-04-30T10:20:00Z","n":2,"to_pull":2,"args":"ticker=MSFT","status":"empty","received":{"bars":0},"written":{"alpaca_stock_bar":0},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_stocks","kind":"end","at":"2026-04-30T10:20:00Z","ok":1,"empty":1,"error":0,"received":{"bars":10},"written":{"alpaca_stock_bar":10},"minutes":20.0}
+{"job":"pull_stocks","kind":"job_exit","at":"2026-04-30T10:20:00Z","code":0}
+{"job":"pull_rates","kind":"job_start","at":"2026-04-30T10:20:00Z","module":"v2.pull_rates","args":["--years","2024"]}
+{"job":"pull_rates","kind":"start","at":"2026-04-30T10:20:00Z","planned":1,"done":0,"to_pull":1}
+{"job":"pull_rates","kind":"unit","at":"2026-04-30T10:25:00Z","n":1,"to_pull":1,"args":"year=2024","status":"error","received":{"rows":0},"written":{"treasury_curve":0},"deleted":{},"holdout":0,"seconds":1.0,"note":"HTTP 500"}
+{"job":"pull_rates","kind":"end","at":"2026-04-30T10:25:00Z","ok":0,"empty":0,"error":1,"received":{"rows":0},"written":{"treasury_curve":0},"minutes":5.0}
+{"job":"pull_rates","kind":"job_exit","at":"2026-04-30T10:25:00Z","code":1}
+{"job":"pull_options","kind":"job_start","at":"2026-04-30T10:30:00Z","module":"v2.pull_options","args":[]}
+{"job":"pull_options","kind":"start","at":"2026-04-30T10:30:00Z","planned":8,"done":0,"to_pull":8}
+{"job":"pull_options","kind":"unit","at":"2026-04-30T10:35:00Z","n":1,"to_pull":8,"args":"underlying=AAPL expiry=2026-01-16","status":"ok","received":{"contracts":2,"bars":4},"written":{"option_contract":2,"option_bar":4},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_options","kind":"unit","at":"2026-04-30T10:40:00Z","n":2,"to_pull":8,"args":"underlying=AAPL expiry=2026-02-20","status":"ok","received":{"contracts":2,"bars":4},"written":{"option_contract":2,"option_bar":4},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_options","kind":"unit","at":"2026-04-30T10:45:00Z","n":3,"to_pull":8,"args":"underlying=AAPL expiry=2026-03-20","status":"ok","received":{"contracts":2,"bars":4},"written":{"option_contract":2,"option_bar":4},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_options","kind":"unit","at":"2026-04-30T10:50:00Z","n":4,"to_pull":8,"args":"underlying=AAPL expiry=2026-04-17","status":"ok","received":{"contracts":2,"bars":4},"written":{"option_contract":2,"option_bar":4},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_options","kind":"unit","at":"2026-04-30T10:55:00Z","n":5,"to_pull":8,"args":"underlying=MSFT expiry=2026-01-16","status":"ok","received":{"contracts":2,"bars":4},"written":{"option_contract":2,"option_bar":4},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_options","kind":"unit","at":"2026-04-30T11:00:00Z","n":6,"to_pull":8,"args":"underlying=MSFT expiry=2026-02-20","status":"ok","received":{"contracts":2,"bars":4},"written":{"option_contract":2,"option_bar":4},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_options","kind":"unit","at":"2026-04-30T11:05:00Z","n":7,"to_pull":8,"args":"underlying=MSFT expiry=2026-03-20","status":"ok","received":{"contracts":2,"bars":4},"written":{"option_contract":2,"option_bar":4},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_options","kind":"unit","at":"2026-04-30T11:10:00Z","n":8,"to_pull":8,"args":"underlying=MSFT expiry=2026-04-17","status":"ok","received":{"contracts":2,"bars":4},"written":{"option_contract":2,"option_bar":4},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_options","kind":"end","at":"2026-04-30T11:10:00Z","ok":8,"empty":0,"error":0,"received":{"contracts":16,"bars":32},"written":{"option_contract":16,"option_bar":32},"minutes":40.0}
+{"job":"pull_options","kind":"job_exit","at":"2026-04-30T11:10:00Z","code":0}
+{"job":"downloads","kind":"run_end","at":"2026-04-30T11:10:00Z","failed":1}
+{"job":"downloads","kind":"run_start","at":"2026-04-30T11:30:00Z","run_id":"20260430T113000Z","jobs":["pull_stocks","pull_rates"]}
+{"job":"pull_stocks","kind":"job_start","at":"2026-04-30T11:30:00Z","module":"v2.pull_stocks","args":[]}
+{"job":"pull_stocks","kind":"start","at":"2026-04-30T11:30:00Z","planned":4,"done":0,"to_pull":4}
+{"job":"pull_stocks","kind":"unit","at":"2026-04-30T11:32:00Z","n":1,"to_pull":4,"args":"ticker=AAPL","status":"ok","received":{"bars":8},"written":{"alpaca_stock_bar":8},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"downloads","kind":"run_stop","at":"2026-04-30T11:33:00Z"}
+{"job":"downloads","kind":"run_start","at":"2026-04-30T12:00:00Z","run_id":"20260430T120000Z","jobs":["pull_stocks","pull_sec filings","pull_rates"]}
+{"job":"pull_stocks","kind":"job_start","at":"2026-04-30T12:00:00Z","module":"v2.pull_stocks","args":[]}
+{"job":"pull_stocks","kind":"start","at":"2026-04-30T12:00:00Z","planned":1,"done":0,"to_pull":1}
+{"job":"pull_stocks","kind":"unit","at":"2026-04-30T12:01:00Z","n":1,"to_pull":1,"args":"ticker=AAPL","status":"ok","received":{"bars":5},"written":{"alpaca_stock_bar":5},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_stocks","kind":"end","at":"2026-04-30T12:01:00Z","ok":1,"empty":0,"error":0,"received":{"bars":5},"written":{"alpaca_stock_bar":5},"minutes":1.0}
+{"job":"pull_stocks","kind":"job_exit","at":"2026-04-30T12:01:00Z","code":0}
+{"job":"pull_sec filings","kind":"job_start","at":"2026-04-30T12:02:00Z","module":"v2.pull_sec","args":["filings"]}
+{"job":"pull_sec","kind":"start","at":"2026-04-30T12:02:00Z","planned":10,"done":0,"to_pull":10}
+{"job":"pull_sec","kind":"unit","at":"2026-04-30T12:03:00Z","n":1,"to_pull":10,"args":"filings cik=1","status":"ok","received":{"filings":3},"written":{"sec_filing":3},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_sec","kind":"unit","at":"2026-04-30T12:04:00Z","n":2,"to_pull":10,"args":"filings cik=2","status":"ok","received":{"filings":2},"written":{"sec_filing":2},"deleted":{},"holdout":0,"seconds":1.0,"note":null}
+{"job":"pull_sec","kind":"unit","at":"2026-04-30T12:05:00Z","n":3,"to_pull":10,"args":"filings cik=3","status":"ok","received":{"filings":1},"written":{"sec_filing":1},"deleted":{},"holdout":0,"seconds":1.0,"note":null}

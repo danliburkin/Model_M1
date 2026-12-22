@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17` (Tiingo, then SEC). Meanwhile the builder builds S3.Fw and review S3.Rj in the workshop, then STOP for S3.3.
+- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17` (Tiingo, then SEC). Meanwhile the builder builds review S3.Rj in the workshop, then STOP for S3.3.
 
 ## Last task
-- 2026-12-22: S3.Fv. `progress.py` appends each start, unit and end event to `data/progress.jsonl`. New `python -m v2.downloads` runs the Stage 3 jobs in order, records `run_start`, `job_start`, `job_exit`, `run_end` or `run_stop`, continues after a failed job, and exits non-zero if any job failed. RUNBOOK §6.3 runs `systemd-inhibit --what=idle:sleep python -m v2.downloads`. Files: `v2/progress.py`, `v2/downloads.py`, `v2/config.py`, `.gitignore`, `tests/conftest.py`, `tests/test_progress.py`, `tests/test_downloads.py`, `docs/v2/RUNBOOK.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 443 passed.
+- 2026-12-22: S3.Fw. `v2/download_view.py` turns `data/progress.jsonl` events into job rows: state, units, received, written, rate, time left and last line. `app/downloads.py` draws those rows, refreshes every 30 seconds, and never opens DuckDB. `.streamlit/config.toml` binds Streamlit to 127.0.0.1. RUNBOOK §6.3 says how to open the dashboard. Files: `v2/download_view.py`, `v2/download_jobs.py`, `app/downloads.py`, `v2/config.py`, `.streamlit/config.toml`, `tests/fixtures/progress.jsonl`, `tests/test_download_view.py`, `tests/test_download_jobs.py`, `tests/test_app_downloads.py`, `docs/v2/RUNBOOK.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 457 passed.
 
 ## Next
-- S3.Fw [AGENT]: download dashboard `app/downloads.py` that reads only `data/progress.jsonl`.
+- S3.Rj [AGENT]: review of S3.Fu, S3.Fv and S3.Fw. Then STOP for S3.3.
 
 ## Test status
-- 2026-12-22: `python -m pytest -q` — 443 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-22: `python -m pytest -q` — 457 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -161,6 +161,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 (owner): download dashboard approved: progress file `data/progress.jsonl`, runner `python -m v2.downloads`, browser page `app/downloads.py` in Streamlit (tasks S3.Fv and S3.Fw). Django and a JavaScript page were considered. Django is a new package (B§2.1) and a whole web framework for one read-only page; a JavaScript page adds a second language and a hand-written web server. The progress file keeps either open for later.
 - 2026-12-22 (owner): Streamlit listens on every network interface by default; `.streamlit/config.toml` binds it to 127.0.0.1 (task S3.Fw).
 - S3.Fv: progress JSON `at` is the job clock as ISO UTC with a trailing `Z`. `received`, `written` and `deleted` are objects of name to count. Runner lines are `=== HH:MM:SS UTC start <name>` and `=== HH:MM:SS UTC exit <code>`. `run_end` stores `failed`, the count of non-zero exits. Ctrl+C writes `run_stop` and returns 130. Tests point `PROGRESS_PATH` at a temp file, so they do not write `data/`. The runner job list includes 2026 rates, as PLAN S3.Fv lists.
+- S3.Fw: dashboard job rows follow the runner job list. Progress events named `pull_sec` belong to the runner job between `job_start` and `job_exit`, because filings, documents and facts all write job `pull_sec`. Checks jobs write no start, unit or end events, so their units, rate and time left stay empty. The rate window ends at now for a running job and at the job's last line for a finished job. Time left is units left divided by that rate, and is blank when the rate is 0. A truncated last JSON line is skipped. Refresh is a meta tag every 30 seconds, because AGENTS allows only `st.cache_data` as a GUI decorator. Job-row helpers live in `v2/download_jobs.py` so `download_view.py` stays under 200 lines.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -193,6 +194,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - BUILD F3.5 stores with `INSERT OR REPLACE`. PLAN S3.Fq writes option bars, stock bars and Tiingo rows with the bulk `upsert_keep` path, one transaction per unit.
 - B§10 says a document is stored only with an acceptance date on or before 2026-04-30. PLAN S3.Fr stores a document with no acceptance header in raw, with `parse_status` `no_header`. Export still omits that row.
 - RUNBOOK §6.3 listed `pull_rates --years 2023 2024 2025` and left 2026 for S3.4. PLAN S3.Fv runs `--years 2023 2024 2025 2026` inside `python -m v2.downloads`.
+- BUILD §9 lists the GUI as `app/gui.py`. PLAN S3.Fw adds a separate page `app/downloads.py` that reads only `data/progress.jsonl`.
 
 ## Open problems and questions for the owner
 - 2026-12-22: the S3.Fn question is answered (choice A) and implemented; see Decisions.
@@ -264,3 +266,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 S3.Ft: option-bar received counts the batch; facts received counts every item; deleted counts come from DELETE. 433 passed.
 - 2026-12-22 S3.Ri: review of S3.Ft progress counts and delete results. 0 A, 0 B. 433 passed.
 - 2026-12-22 S3.Fu: option-bar and facts refetch deletes look up stored keys, then DELETE only the missing ones. 435 passed.
+- 2026-12-22 S3.Fv: progress events go to `data/progress.jsonl`; `python -m v2.downloads` runs the Stage 3 jobs in order. 443 passed.
