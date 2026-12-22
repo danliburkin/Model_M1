@@ -51,23 +51,28 @@ def _document(con, accession, header) -> None:
 
 def test_matching_clocks_are_not_listed() -> None:
     con = _con()
-    _filing(con, "0001-24-000001", "2.02,9.01", "2024-02-01T16:30:55.000Z")
+    _filing(con, "0001-24-000001", "2.02,9.01", "2024-02-01T21:30:55.000Z")
     _document(con, "0001-24-000001", "20240201163055")
     text = sec_report.sec_text(con)
-    assert "No acceptance disagreements." in text
-    assert "0001-24-000001" not in text.split("## Missing documents")[0]
+    section = text.split("## Acceptance")[1].split("## Missing documents")[0]
+    assert "Compared 1, equal 1, different 0, unreadable 0." in section
+    assert "No acceptance disagreements." in section
+    assert "0001-24-000001" not in section
+    assert "converted to America/New_York" in text
     con.close()
 
 
 def test_disagreeing_header_is_listed() -> None:
     con = _con()
-    _filing(con, "0001-24-000001", "2.02", "2024-02-01T16:30:55.000Z")
+    _filing(con, "0001-24-000001", "2.02", "2024-02-01T21:30:55.000Z")
     _document(con, "0001-24-000001", "20240201120000")
     rows = sec_report.accept_gaps(con)
     assert len(rows) == 1
     assert rows[0].reason == "disagree"
     text = sec_report.sec_text(con)
-    assert "| 0001-24-000001 | 1 | 2024-02-01T16:30:55.000Z | 20240201120000 | disagree |" in text
+    section = text.split("## Acceptance")[1].split("## Missing documents")[0]
+    assert "Compared 1, equal 0, different 1, unreadable 0." in section
+    assert "| 0001-24-000001 | 1 | 2024-02-01T21:30:55.000Z | 20240201120000 | disagree |" in section
     con.close()
 
 
@@ -76,6 +81,22 @@ def test_item_without_202_is_not_compared() -> None:
     _filing(con, "0001-24-000002", "9.01", "2024-02-01T16:30:55.000Z")
     _document(con, "0001-24-000002", "20240201120000")
     assert sec_report.accept_gaps(con) == []
+    counts = sec_report.accept_counts(con)
+    assert counts.compared == 0
+    con.close()
+
+
+def test_unreadable_clock_is_counted_and_listed() -> None:
+    con = _con()
+    _filing(con, "0001-24-000005", "2.02", "not a time")
+    _document(con, "0001-24-000005", "20190129161900")
+    rows = sec_report.accept_gaps(con)
+    assert len(rows) == 1
+    assert rows[0].reason == "json unreadable"
+    text = sec_report.sec_text(con)
+    section = text.split("## Acceptance")[1].split("## Missing documents")[0]
+    assert "Compared 1, equal 0, different 0, unreadable 1." in section
+    assert "0001-24-000005" in section
     con.close()
 
 
@@ -154,8 +175,53 @@ def test_a_holdout_document_drop_is_not_listed_as_missing() -> None:
     con.close()
 
 
-def test_json_clock_ignores_the_zone_suffix() -> None:
-    assert sec_report.json_clock("2024-02-01T16:30:55.000Z") == "20240201163055"
+def test_winter_and_summer_clocks_are_equal() -> None:
+    con = _con()
+    _filing(con, "0000002488-19-000004", "2.02", "2019-01-29T21:19:00.000Z")
+    _document(con, "0000002488-19-000004", "20190129161900")
+    _filing(con, "0000002488-19-000043", "2.02", "2019-04-30T20:21:37.000Z")
+    _document(con, "0000002488-19-000043", "20190430162137")
+    assert sec_report.accept_gaps(con) == []
+    counts = sec_report.accept_counts(con)
+    assert counts.compared == 2
+    assert counts.equal == 2
+    text = sec_report.sec_text(con)
+    section = text.split("## Acceptance")[1].split("## Missing documents")[0]
+    assert "Compared 2, equal 2, different 0, unreadable 0." in section
+    assert "0000002488-19-000004" not in section
+    assert "0000002488-19-000043" not in section
+    con.close()
+
+
+def test_one_second_difference_is_listed() -> None:
+    con = _con()
+    _filing(con, "0000002488-19-000004", "2.02", "2019-01-29T21:19:00.000Z")
+    _document(con, "0000002488-19-000004", "20190129161901")
+    rows = sec_report.accept_gaps(con)
+    assert len(rows) == 1
+    assert rows[0].reason == "disagree"
+    text = sec_report.sec_text(con)
+    section = text.split("## Acceptance")[1].split("## Missing documents")[0]
+    assert "Compared 1, equal 0, different 1, unreadable 0." in section
+    assert "0000002488-19-000004" in section
+    con.close()
+
+
+def test_json_after_midnight_utc_matches_the_evening_before() -> None:
+    con = _con()
+    _filing(con, "0001-24-000010", "2.02", "2019-01-30T02:19:00.000Z")
+    _document(con, "0001-24-000010", "20190129211900")
+    assert sec_report.accept_gaps(con) == []
+    text = sec_report.sec_text(con)
+    section = text.split("## Acceptance")[1].split("## Missing documents")[0]
+    assert "Compared 1, equal 1, different 0, unreadable 0." in section
+    assert "0001-24-000010" not in section
+    con.close()
+
+
+def test_json_clock_converts_utc_to_new_york() -> None:
+    assert sec_report.json_clock("2019-01-29T21:19:00.000Z") == "20190129161900"
+    assert sec_report.json_clock("2019-04-30T20:21:37.000Z") == "20190430162137"
     assert sec_report.header_clock("20240201163055") == "20240201163055"
     assert sec_report.json_clock("not a time") is None
 
@@ -225,7 +291,7 @@ def test_empty_membership_raises() -> None:
 
 def test_main_writes_sec(tmp_path, monkeypatch) -> None:
     con = _con()
-    _filing(con, "0001-24-000001", "2.02", "2024-02-01T16:30:55.000Z")
+    _filing(con, "0001-24-000001", "2.02", "2024-02-01T21:30:55.000Z")
     _document(con, "0001-24-000001", "20240201120000")
 
     def connect(name, read_only=False):

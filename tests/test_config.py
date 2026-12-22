@@ -241,6 +241,7 @@ def test_build_choices_equal_the_build_spec() -> None:
     assert config.PLACEBO_SEED == 0
     assert config.FILING_FORMS == ("8-K", "8-K/A")
     assert config.EARNINGS_ITEM == "2.02"
+    assert config.NEW_YORK == "America/New_York"
     assert config.DOCUMENT_START == date(2011, 12, 1)
     assert config.DOCUMENT_END == date(2026, 4, 30)
     assert config.DOCUMENT_MEMBER_DAYS == 7

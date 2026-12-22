@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from v2 import ciks, config, db, price_report, sec_filings, sec_scope
+from v2 import ciks, config, db, price_report, sec_clock, sec_filings, sec_scope
+from v2.sec_clock import header_clock, json_clock
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,16 @@ class AcceptRow:
     acceptance_json: str
     acceptance_header: str
     reason: str
+
+
+@dataclass(frozen=True)
+class AcceptCounts:
+    """How many Item 2.02 documents were compared, and how the clocks lined up."""
+
+    compared: int
+    equal: int
+    different: int
+    unreadable: int
 
 
 def write_sec(con, path: Path | None = None) -> Path:
@@ -45,7 +56,7 @@ def sec_text(con, notes: dict | None = None) -> str:
     kept = {} if notes is None else notes
     _require_rows(con)
     lines = _header()
-    _add(lines, "Acceptance", kept, _accept_lines(accept_gaps(con)))
+    _add(lines, "Acceptance", kept, _accept_lines(accept_counts(con), accept_gaps(con)))
     _add(lines, "Missing documents", kept, _missing_lines(missing_documents(con)))
     _add(lines, "CIK gaps", kept, _bullets(ciks.unmapped_tickers(con), "No CIK gaps."))
     gone = _bullets(sec_scope.not_found_ciks(con), "No member CIK returned HTTP 404.")
@@ -54,26 +65,30 @@ def sec_text(con, notes: dict | None = None) -> str:
 
 
 def accept_gaps(con) -> list[AcceptRow]:
-    """Item 2.02 filings whose document clock disagrees with the JSON clock."""
+    """Item 2.02 filings whose document clock is not equal to the JSON clock."""
     rows = []
-    for accession, cik, items, acceptance_json, header, has_document in _filings(con):
-        if not sec_filings.has_item(items, config.EARNINGS_ITEM):
+    for accession, cik, acceptance_json, header, why in _compared(con):
+        if why is None:
             continue
-        if not has_document:
-            continue
-        reason = _reason(acceptance_json, header)
-        if reason is None:
-            continue
-        rows.append(
-            AcceptRow(
-                accession,
-                int(cik),
-                acceptance_json or "",
-                header or "",
-                reason,
-            )
-        )
+        rows.append(AcceptRow(accession, cik, acceptance_json or "", header or "", why))
     return rows
+
+
+def accept_counts(con) -> AcceptCounts:
+    """Compared, equal, different and unreadable Item 2.02 document clocks."""
+    compared = 0
+    equal = 0
+    different = 0
+    unreadable = 0
+    for _accession, _cik, _json, _header, why in _compared(con):
+        compared += 1
+        if why is None:
+            equal += 1
+        elif why == "disagree":
+            different += 1
+        else:
+            unreadable += 1
+    return AcceptCounts(compared, equal, different, unreadable)
 
 
 def missing_documents(con) -> list[tuple[str, int]]:
@@ -84,41 +99,17 @@ def missing_documents(con) -> list[tuple[str, int]]:
     return sorted(found)
 
 
-def json_clock(text: str | None) -> str | None:
-    """YYYYMMDDHHMMSS from an ISO acceptance timestamp. The zone suffix is ignored."""
-    if not text:
-        return None
-    raw = str(text).strip()
-    if len(raw) < 19 or raw[4] != "-" or raw[7] != "-" or raw[10] not in "T ":
-        return None
-    digits = raw[0:4] + raw[5:7] + raw[8:10] + raw[11:13] + raw[14:16] + raw[17:19]
-    if raw[13] != ":" or raw[16] != ":" or not digits.isdigit():
-        return None
-    return digits
-
-
-def header_clock(text: str | None) -> str | None:
-    """The first 14 digits of ACCEPTANCE-DATETIME."""
-    if not text:
-        return None
-    raw = str(text).strip()
-    if len(raw) < 14 or not raw[:14].isdigit():
-        return None
-    return raw[:14]
-
-
-def _reason(acceptance_json: str | None, header: str | None) -> str | None:
-    json_stamp = json_clock(acceptance_json)
-    header_stamp = header_clock(header)
-    if json_stamp is None and header_stamp is None:
-        return "both unreadable"
-    if json_stamp is None:
-        return "json unreadable"
-    if header_stamp is None:
-        return "header unreadable"
-    if json_stamp != header_stamp:
-        return "disagree"
-    return None
+def _compared(con) -> list[tuple]:
+    """Item 2.02 filings that have a stored document, with the clock reason."""
+    rows = []
+    for accession, cik, items, acceptance_json, header, has_document in _filings(con):
+        if not sec_filings.has_item(items, config.EARNINGS_ITEM):
+            continue
+        if not has_document:
+            continue
+        why = sec_clock.reason(acceptance_json, header)
+        rows.append((accession, int(cik), acceptance_json, header, why))
+    return rows
 
 
 def _filings(con) -> list[tuple]:
@@ -149,7 +140,9 @@ def _header() -> list[str]:
         "# SEC checks",
         "",
         "Acceptance compares the Item 2.02 submission header with acceptance_json.",
-        "Both clocks are read as published. The JSON Z suffix is not converted.",
+        "acceptance_json is UTC and is converted to America/New_York before the comparison.",
+        "The Acceptance section starts with compared, equal, different and unreadable counts.",
+        "Only rows that are not equal are listed.",
         "Missing documents are F7.2 Item 2.02 filings with no stored document.",
         "A holdout header drop is not listed as missing.",
         "CIK gaps are member symbols with at least one membership day outside cik_map.",
@@ -168,14 +161,18 @@ def _add(lines: list[str], title: str, notes: dict, body: list[str]) -> None:
     lines.append("")
 
 
-def _accept_lines(rows: list[AcceptRow]) -> list[str]:
+def _accept_lines(counts: AcceptCounts, rows: list[AcceptRow]) -> list[str]:
+    line = (
+        f"Compared {counts.compared}, equal {counts.equal}, different {counts.different}, "
+        f"unreadable {counts.unreadable}."
+    )
     if not rows:
-        return ["No acceptance disagreements."]
+        return [line, "No acceptance disagreements."]
     body = [
         (row.accession, row.cik, row.acceptance_json, row.acceptance_header, row.reason)
         for row in rows
     ]
-    return _table(
+    return [line, ""] + _table(
         ("Accession", "CIK", "JSON", "Header", "Reason"),
         body,
     )

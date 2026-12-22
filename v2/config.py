@@ -265,6 +265,8 @@ OPTION_CONTRACT_STATUS = "inactive"
 OPTION_TIMEFRAME = "1Day"
 FILING_FORMS = ("8-K", "8-K/A")
 EARNINGS_ITEM = "2.02"
+# BUILD F10.2. acceptance_json is UTC; the header is this zone.
+NEW_YORK = "America/New_York"
 # PLAN S3.1. Periodic reports stored for the reused-ticker check.
 PERIODIC_FORMS = ("10-K", "10-Q", "20-F", "40-F")
 # PLAN S3.2b. Known reused or share-class tickers, listed even when they do not fail.
