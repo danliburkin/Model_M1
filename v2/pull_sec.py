@@ -167,7 +167,8 @@ def _pull_document(con, get, headers, cik, accession, args, clock, sleep) -> int
         count = sec_store.write_document(con, accession, parsed)
     except Exception as error:
         return _miss(con, args, started, clock, error)
-    sec_store.log(con, args, started, clock(), count, job_units.row_status(count), None)
+    note = sec_store.document_note(parsed[0])
+    sec_store.log(con, args, started, clock(), count, job_units.row_status(count), note)
     return count
 
 

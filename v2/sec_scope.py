@@ -28,6 +28,14 @@ def not_found_ciks(con) -> list[int]:
     return [int(row[0]) for row in rows]
 
 
+def holdout_documents(con) -> set[str]:
+    """Accessions whose latest documents row is empty with note holdout."""
+    rows = con.execute(
+        config.SEC_HOLDOUT_DOCUMENTS_SQL.read_text(encoding="utf-8")
+    ).fetchall()
+    return {row[0] for row in rows}
+
+
 def document_filings(con) -> list[tuple]:
     """(cik, accession) for Item 2.02 filings in the F7.2 window."""
     require_ready(con)

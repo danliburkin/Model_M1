@@ -84,6 +84,13 @@ def write_document(con, accession: str, parsed: tuple) -> int:
     return 1
 
 
+def document_note(header) -> str | None:
+    """holdout when the header date is after the last included day."""
+    if _after_last_included(header):
+        return config.SEC_HOLDOUT_NOTE
+    return None
+
+
 def _drop_missing(con, table: str, cik: int, accessions: list[str]) -> None:
     if not accessions:
         con.execute(f"DELETE FROM {table} WHERE cik = ?", [cik])

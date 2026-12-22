@@ -23,6 +23,7 @@ REUSED_YEARS_SQL = SQL_DIR / "reused_years.sql"
 SEC_MEMBER_CIKS_SQL = SQL_DIR / "sec_member_ciks.sql"
 SEC_DOCUMENT_FILINGS_SQL = SQL_DIR / "sec_document_filings.sql"
 SEC_404_CIKS_SQL = SQL_DIR / "sec_404_ciks.sql"
+SEC_HOLDOUT_DOCUMENTS_SQL = SQL_DIR / "sec_holdout_documents.sql"
 LEDGER_PATH = ROOT / "research" / "ledger.jsonl"
 FITS_PATH = ROOT / "research" / "fits.jsonl"
 CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
@@ -285,12 +286,16 @@ EXHIBIT_HEAD_CHARS = 5000
 RELEASE_SKIP_CHARS = 20
 EXHIBIT_PREFIX = "EX-99"
 PARSE_UNREADABLE = "unreadable"
+# PLAN S3.Fr. A stored document with no ACCEPTANCE-DATETIME header.
+PARSE_NO_HEADER = "no_header"
 # BUILD §10.2. job_log status of one download unit.
 JOB_OK = "ok"
 JOB_EMPTY = "empty"
 JOB_ERROR = "error"
 # PLAN S3.Fk. A download 404 is empty with this note and is requested again.
 SEC_404_NOTE = "404 no data"
+# PLAN S3.Fr. A document whose acceptance header is after the last included day.
+SEC_HOLDOUT_NOTE = "holdout"
 # PLAN S3.Fk. Tiingo uses the same 404 note as the other download jobs.
 TIINGO_404_NOTE = "404 no data"
 # BUILD §5.20. companyfacts keeps these tags and every unit published for them.

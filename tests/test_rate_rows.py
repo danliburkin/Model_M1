@@ -44,6 +44,14 @@ def test_a_date_after_the_last_included_day_is_dropped() -> None:
     assert rows == [(date(2026, 4, 30), 4.20)]
 
 
+def test_a_bad_holdout_cell_is_dropped_before_the_value_is_read() -> None:
+    text = "Date,3 Mo\n04/30/2026,4.20\n05/04/2026,N/A\n"
+    rows = rate_rows.rows_from(text, 2026)
+    assert rows == [(date(2026, 4, 30), 4.20)]
+    with pytest.raises(RuntimeError, match="format differs"):
+        rate_rows.rows_from("Date,3 Mo\n04/30/2026,N/A\n", 2026)
+
+
 @pytest.mark.parametrize(
     "text",
     [

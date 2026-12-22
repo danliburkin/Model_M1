@@ -2,7 +2,7 @@
 
 One CSV per year, from TREASURY_URL. The 3 Mo column is stored as
 published, in percent. A year whose latest job_log row is ok with rows
-is not requested again. A date after 2026-04-30 is dropped before storing.
+is not requested again. A date after 2026-04-30 is dropped before `3 Mo` is read.
 """
 
 from __future__ import annotations

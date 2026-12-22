@@ -18,8 +18,8 @@ from v2 import config
 def rows_from(text: str, year: int) -> list[tuple[date, float]]:
     """(date, bill_3m percent) for one year. The last copy of a date wins.
 
-    A date after LAST_INCLUDED_DATE is parsed, then dropped, so a holdout
-    row never reaches treasury_curve.
+    A date after LAST_INCLUDED_DATE is dropped before `3 Mo` is read, so a
+    bad holdout cell cannot stop the year.
     """
     reader = _reader(text)
     _require_columns(_names(reader))
@@ -29,10 +29,9 @@ def rows_from(text: str, year: int) -> list[tuple[date, float]]:
         if _blank(row):
             continue
         day = _day(row, year)
-        bill = _bill(row, day)
         if day > config.LAST_INCLUDED_DATE:
             continue
-        kept[day] = bill
+        kept[day] = _bill(row, day)
     return [(day, kept[day]) for day in sorted(kept)]
 
 

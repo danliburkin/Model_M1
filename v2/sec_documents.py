@@ -72,9 +72,18 @@ def parse_submission(text: str) -> tuple:
     header = _header(text)
     exhibit, body = _exhibit(text)
     released = _release_date(body) if body is not None else None
-    status = None if released is not None else config.PARSE_UNREADABLE
+    status = _status(header, released)
     head = None if body is None else body[: config.EXHIBIT_HEAD_CHARS]
     return header, exhibit, released, status, head
+
+
+def _status(header: str | None, released: date | None) -> str | None:
+    """no_header when ACCEPTANCE-DATETIME is absent; unreadable when no release date."""
+    if header is None:
+        return config.PARSE_NO_HEADER
+    if released is None:
+        return config.PARSE_UNREADABLE
+    return None
 
 
 def fetch_text(con, get, headers: dict, url: str, clock, sleep) -> str:

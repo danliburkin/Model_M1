@@ -130,6 +130,30 @@ def test_missing_documents_follow_the_f72_window() -> None:
     con.close()
 
 
+def test_a_holdout_document_drop_is_not_listed_as_missing() -> None:
+    con = _con()
+    _filing(con, "0001-24-000003", "2.02", "2024-02-01T16:30:55.000Z")
+    _filing(con, "0001-24-000004", "2.02", "2024-02-01T16:30:55.000Z")
+    con.execute(
+        """
+        INSERT INTO job_log (
+            job, args, started_at, finished_at, rows_written, status, note
+        )
+        VALUES (
+            'pull_sec', 'documents accession=0001-24-000003',
+            '2024-02-01', '2024-02-01', 0, 'empty', 'holdout'
+        )
+        """
+    )
+    missing = sec_report.missing_documents(con)
+    assert missing == [("0001-24-000004", 1)]
+    text = sec_report.sec_text(con)
+    section = text.split("## Missing documents")[1].split("## ")[0]
+    assert "0001-24-000003" not in section
+    assert "0001-24-000004" in section
+    con.close()
+
+
 def test_json_clock_ignores_the_zone_suffix() -> None:
     assert sec_report.json_clock("2024-02-01T16:30:55.000Z") == "20240201163055"
     assert sec_report.header_clock("20240201163055") == "20240201163055"

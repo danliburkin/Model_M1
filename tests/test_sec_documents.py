@@ -72,6 +72,18 @@ def test_spaces_are_collapsed_before_the_opening_window() -> None:
     assert head == "x February 1, 2024"
 
 
+def test_no_acceptance_header_is_stored_with_that_status() -> None:
+    text = (
+        "<DOCUMENT>\n<TYPE>EX-99.1\n<TEXT>\nFebruary 1, 2024\n</TEXT>\n</DOCUMENT>\n"
+    )
+    header, exhibit, released, status, head = sec_documents.parse_submission(text)
+    assert header is None
+    assert exhibit == "EX-99.1"
+    assert released == date(2024, 2, 1)
+    assert status == config.PARSE_NO_HEADER
+    assert "February 1, 2024" in head
+
+
 def test_no_ex99_is_unreadable() -> None:
     text = (
         "<ACCEPTANCE-DATETIME>20240201163055\n"

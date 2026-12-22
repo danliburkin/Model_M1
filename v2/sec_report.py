@@ -79,7 +79,8 @@ def accept_gaps(con) -> list[AcceptRow]:
 def missing_documents(con) -> list[tuple[str, int]]:
     """F7.2 filings that document_filings selects and that have no document."""
     stored = {row[0] for row in con.execute("SELECT accession FROM sec_document").fetchall()}
-    found = [(a, int(c)) for c, a in sec_scope.document_filings(con) if a not in stored]
+    skip = stored | sec_scope.holdout_documents(con)
+    found = [(a, int(c)) for c, a in sec_scope.document_filings(con) if a not in skip]
     return sorted(found)
 
 
@@ -150,6 +151,7 @@ def _header() -> list[str]:
         "Acceptance compares the Item 2.02 submission header with acceptance_json.",
         "Both clocks are read as published. The JSON Z suffix is not converted.",
         "Missing documents are F7.2 Item 2.02 filings with no stored document.",
+        "A holdout header drop is not listed as missing.",
         "CIK gaps are member symbols with at least one membership day outside cik_map.",
         "404 no data lists member CIKs whose latest pull_sec request returned HTTP 404.",
         "",

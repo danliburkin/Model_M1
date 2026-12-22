@@ -519,10 +519,45 @@ def test_holdout_document_is_not_stored_and_the_last_included_day_is() -> None:
     assert rows == [("KEEP-F", "20260430160000")]
     assert written == 1
     late = con.execute(
-        "SELECT rows_written, status FROM job_log WHERE args = ?",
+        "SELECT rows_written, status, note FROM job_log WHERE args = ?",
         ["documents accession=LATE-F"],
     ).fetchone()
-    assert late == (0, "empty")
+    assert late == (0, "empty", "holdout")
+
+
+def test_a_document_with_no_acceptance_header_is_stored() -> None:
+    con = _holdout_con()
+    pages = _holdout_pages()
+    pages[
+        "https://www.sec.gov/Archives/edgar/data/320193/NOHEAD/NOHEAD.txt"
+    ] = (
+        "<DOCUMENT>\n<TYPE>EX-99.1\n<TEXT>\nApril 30, 2026\n</TEXT>\n</DOCUMENT>\n"
+    )
+    con.execute(
+        """
+        INSERT INTO sec_filing (
+            accession, cik, form, items, filing_date, report_date,
+            acceptance_json, primary_document
+        )
+        VALUES ('NOHEAD', ?, '8-K', '2.02', '2026-04-30', '2026-03-31',
+                '2026-04-30T16:00:00.000Z', 'x.htm')
+        """,
+        [CIK],
+    )
+    written = _run(con, FakeGet(pages), "documents")
+    row = con.execute(
+        """
+        SELECT accession, acceptance_header, release_date, parse_status
+        FROM sec_document
+        """
+    ).fetchone()
+    assert written == 1
+    assert row == ("NOHEAD", None, date(2026, 4, 30), "no_header")
+    logged = con.execute(
+        "SELECT rows_written, status, note FROM job_log WHERE args = ?",
+        ["documents accession=NOHEAD"],
+    ).fetchone()
+    assert logged == (1, "ok", None)
 
 
 def test_a_500_logs_error_and_the_job_tries_the_next_cik() -> None:

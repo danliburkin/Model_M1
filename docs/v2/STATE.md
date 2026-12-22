@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. The S3.3 downloads run in the lab. Meanwhile the builder builds S3.Fr and review S3.Rg, then STOP for S3.3.
+- Stage: 3. The S3.3 downloads run in the lab. Meanwhile the builder reviews S3.Fq and S3.Fr (S3.Rg), then STOP for S3.3.
 
 ## Last task
-- 2026-12-22: S3.Fq. `db.upsert_keep` writes raw rows from a pandas DataFrame with `ON CONFLICT` and `COALESCE`. Duplicate keys in one batch keep the last row. Option pair, stock segment and Tiingo segment writes run in one transaction. Files: `v2/db.py`, `v2/option_store.py`, `v2/stock_batch.py`, `v2/tiingo_store.py`, `tests/test_db.py`, `tests/test_option_store.py`, `tests/test_stock_batch.py`, `tests/test_tiingo_store.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 403 passed.
+- 2026-12-22: S3.Fr. `rate_rows` drops a date after 2026-04-30 before it reads `3 Mo`, so a bad holdout cell does not stop the 2026 pull. A document with no acceptance header is stored with `parse_status` `no_header`. A document dropped for a holdout header is logged `empty` with note `holdout`, and `checks sec` does not list it as missing. Files: `v2/rate_rows.py`, `v2/pull_rates.py`, `v2/sec_documents.py`, `v2/sec_store.py`, `v2/pull_sec.py`, `v2/sec_scope.py`, `v2/sec_report.py`, `v2/config.py`, `v2/sql/sec_holdout_documents.sql`, `tests/test_rate_rows.py`, `tests/test_pull_rates.py`, `tests/test_sec_documents.py`, `tests/test_pull_sec.py`, `tests/test_sec_report.py`, `tests/test_config.py`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 408 passed.
 
 ## Next
-- S3.Fr [AGENT]: S3.Rf findings 1 and 2 (holdout rates parse, missing document header, holdout document log).
+- S3.Rg [AGENT]: review of S3.Fq and S3.Fr. Then STOP for S3.3.
 
 ## Test status
-- 2026-12-22: `python -m pytest -q` — 403 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-22: `python -m pytest -q` — 408 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -148,6 +148,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 (owner): triage of S3.Rf (0 A, 3 B). Accepted as task S3.Fr: S3.Rf-1 and S3.Rf-2. No change: S3.Rf-3 (an HTTP-date `Retry-After` falls back to the normal backoff, which the budget still bounds).
 - 2026-12-22 (owner): S3.Fq added. At 12:38 the running option download used half a core in disk wait, with 26% system CPU and 13% I/O wait, so saving rows is the limit. At the evening stop, after S3.Rg, the lab pulls the new code and the downloads continue with it from where they stopped. The job_log times show which units each code version wrote.
 - S3.Fq: `db.upsert_keep` loads a pandas DataFrame and runs `INSERT ... SELECT ... ON CONFLICT`. Column types come from `duckdb_columns`. DATE becomes datetime; VARCHAR goes through StringDtype then object `None`; other columns become object with `None`, so a missing number is NULL. Duplicate keys in one batch keep the last row, including when that last row has NULL. Other raw tables that already call `upsert_keep` use the same path. An option pair, a stock segment and a Tiingo segment each run in `db.run_unit` (`BEGIN` / `COMMIT`). `job_log` stays outside that transaction. A failure rolls the unit back.
+- S3.Fr: a Treasury date is still parsed as `MM/DD/YYYY` in the requested year, including a holdout date. After that date is after `LAST_INCLUDED_DATE`, `3 Mo` is not read. A bad cell on 2026-04-30 still raises `format differs`. `parse_status` is `no_header` when `<ACCEPTANCE-DATETIME>` is absent, even if the release date is also unreadable. The exhibit, release date and `exhibit_head` are still stored. Export still omits a document whose header date cannot be read. S5.1 drops `no_header` if such a row reaches events (B§4 F10). A holdout header still stores nothing. The unit is `empty` with note `holdout`. A rerun requests that empty unit again (B§10.4). `checks sec` reads the latest `documents accession=` row from `v2/sql/sec_holdout_documents.sql` and leaves that accession off Missing documents. The S3.Fj line that parsed a holdout `3 Mo` cell before the drop is superseded.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -178,6 +179,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - BUILD §1 says `raw.duckdb` is written only by download jobs. PLAN S3.Fp has `export` apply `raw_schema.sql` to raw, which can add `sec_document.exhibit_head`.
 - BUILD F8 lists `research_schema.sql`, the copy, and `views.sql`. PLAN S3.Fp applies `raw_schema.sql` first.
 - BUILD F3.5 stores with `INSERT OR REPLACE`. PLAN S3.Fq writes option bars, stock bars and Tiingo rows with the bulk `upsert_keep` path, one transaction per unit.
+- B§10 says a document is stored only with an acceptance date on or before 2026-04-30. PLAN S3.Fr stores a document with no acceptance header in raw, with `parse_status` `no_header`. Export still omits that row.
 
 ## Open problems and questions for the owner
 - 2026-12-22: the S3.Fn question is answered (choice A) and implemented; see Decisions.
@@ -241,3 +243,5 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 S3.Fo: `research/splits.py` uses `FORWARD_SESSIONS`; purge and H-S1 gap tests. 396 passed.
 - 2026-12-22 S3.Fp: `export` applies `raw_schema.sql` before attaching raw read-only. 397 passed.
 - 2026-12-22 S3.Rf: review of S3.Fj through S3.Fp. 0 A, 3 B. 397 passed.
+- 2026-12-22 S3.Fq: raw upserts load a DataFrame; option, stock and Tiingo units write in one transaction. 403 passed.
+- 2026-12-22 S3.Fr: holdout `3 Mo` is not parsed; missing document header is `no_header`; holdout document log is `empty` / `holdout`. 408 passed.

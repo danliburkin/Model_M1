@@ -262,6 +262,8 @@ def test_build_choices_equal_the_build_spec() -> None:
     assert config.RELEASE_SKIP_CHARS == 20
     assert config.EXHIBIT_PREFIX == "EX-99"
     assert config.PARSE_UNREADABLE == "unreadable"
+    assert config.PARSE_NO_HEADER == "no_header"
+    assert config.SEC_HOLDOUT_NOTE == "holdout"
     assert config.FACT_TAGS == (
         config.EPS_TAG,
         *config.REVENUE_TAGS,
