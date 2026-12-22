@@ -224,19 +224,23 @@ streamlit run app/gui.py          # opens the browser; Ctrl+C in the terminal st
 ### 6.3 Stage 3: full downloads (task S3.3)
 
 ```bash
-python -m v2.pull_stocks --universe s1 --start 2023-01-01 --end 2026-04-30
-python -m v2.pull_rates --years 2023 2024 2025    # 2026 waits for S3.4
-python -m v2.pull_options --universe s1    # roughly 19,000 requests, about 2 hours at the set pace
-python -m v2.pull_tiingo --universe s2     # about 240 symbols, one request each; paced, several hours
-python -m v2.pull_sec filings              # member CIKs only; the job prints how many it will request
-python -m v2.pull_sec documents            # Item 2.02 member filings 2011-12-01 to 2026-04-30; about 5,000 at 0.15 s each; the job prints the count
-python -m v2.pull_sec facts                # member CIKs only; the job prints how many it will request
-python -m v2.checks gaps                   # members with missing bars
-python -m v2.checks sec                    # acceptance times and CIK gaps
-python -m v2.checks reused                 # member years with no 10-K, 10-Q, 20-F or 40-F
+systemd-inhibit --what=idle:sleep python -m v2.downloads
 ```
 
-- **Progress.** Read each `pull_*` job from its flushed lines: units planned, done and to pull; one line per unit; totals at the end. The database is locked while a job runs.
+The runner starts these jobs in order. Running it again resumes: each job skips units that are already `ok`.
+
+- `python -m v2.pull_stocks --universe s1 --start 2023-01-01 --end 2026-04-30`
+- `python -m v2.pull_rates --years 2023 2024 2025 2026`    # rows after 2026-04-30 are dropped
+- `python -m v2.pull_options --universe s1`    # roughly 19,000 requests, about 2 hours at the set pace
+- `python -m v2.pull_tiingo --universe s2`     # about 240 symbols, one request each; paced, several hours
+- `python -m v2.pull_sec filings`              # member CIKs only; the job prints how many it will request
+- `python -m v2.pull_sec documents`            # Item 2.02 member filings 2011-12-01 to 2026-04-30; about 5,000 at 0.15 s each; the job prints the count
+- `python -m v2.pull_sec facts`                # member CIKs only; the job prints how many it will request
+- `python -m v2.checks gaps`                   # members with missing bars
+- `python -m v2.checks sec`                    # acceptance times and CIK gaps
+- `python -m v2.checks reused`                 # member years with no 10-K, 10-Q, 20-F or 40-F
+
+- **Progress.** Read each `pull_*` job from its flushed lines: units planned, done and to pull; one line per unit; totals at the end. The same events are appended to `data/progress.jsonl`. The database is locked while a job runs.
 - **Gaps.** Aliases are for stock gaps: for each stock symbol in `gaps.md`, add a row to `data/ticker_alias.csv` (for example a renamed company), then rerun that pull. For an option name, a long run of missing sessions means a failed pull (rerun `pull_options`), while single missing days can be sessions with no trade (B§0.4).
 - **Reused tickers.** The years in `reused.md` are candidates to check. Edit `data/cik_manual.csv` only when the mapped CIK is the wrong company, then rerun `python -m v2.ciks` and `python -m v2.pull_sec filings`.
 

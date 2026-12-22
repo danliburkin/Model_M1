@@ -18,5 +18,6 @@ exports/
 # v2
 data/*.duckdb
 data/*.duckdb.wal
+data/progress.jsonl
 .ralph/STOP
 .ralph/loop.log

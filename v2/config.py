@@ -27,6 +27,7 @@ SEC_HOLDOUT_DOCUMENTS_SQL = SQL_DIR / "sec_holdout_documents.sql"
 LEDGER_PATH = ROOT / "research" / "ledger.jsonl"
 FITS_PATH = ROOT / "research" / "fits.jsonl"
 CHECKS_DIR = ROOT / "docs" / "v2" / "checks"
+PROGRESS_PATH = DATA_DIR / "progress.jsonl"
 # A line the owner added to a check file. A rewrite keeps it under the same heading.
 OWNER_NOTE_PREFIX = "EXPLAIN (owner"
 CIK_MANUAL = DATA_DIR / "cik_manual.csv"
@@ -377,3 +378,32 @@ PANEL_MAP_FLAGS = ("usable", "eligible")
 PANEL_MAP_FIELDS = PANEL_MAP_FEATURES + PANEL_MAP_FLAGS
 # BUILD §9.3. The company page draws these three over time.
 COMPANY_FEATURES = ("atm30", "skew30", "term")
+# PLAN S3.Fv. Stage 3 download order. Each item is (name, module, args).
+DOWNLOAD_JOBS = (
+    (
+        "pull_stocks",
+        "v2.pull_stocks",
+        (
+            "--universe",
+            "s1",
+            "--start",
+            STOCK_PULL_START.isoformat(),
+            "--end",
+            LAST_INCLUDED_DATE.isoformat(),
+        ),
+    ),
+    (
+        "pull_rates",
+        "v2.pull_rates",
+        ("--years",)
+        + tuple(str(year) for year in range(TREASURY_FIRST_YEAR, TREASURY_LAST_YEAR + 1)),
+    ),
+    ("pull_options", "v2.pull_options", ("--universe", "s1")),
+    ("pull_tiingo", "v2.pull_tiingo", ("--universe", "s2")),
+    ("pull_sec filings", "v2.pull_sec", ("filings",)),
+    ("pull_sec documents", "v2.pull_sec", ("documents",)),
+    ("pull_sec facts", "v2.pull_sec", ("facts",)),
+    ("checks gaps", "v2.checks", ("gaps",)),
+    ("checks sec", "v2.checks", ("sec",)),
+    ("checks reused", "v2.checks", ("reused",)),
+)
