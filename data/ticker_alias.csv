@@ -1,1 +1,28 @@
 member_symbol,source,valid_from,query_symbol,valid_to,note
+ALTR,tiingo,2011-01-01,US000000000363,,Altera Corp: recycled symbol; Tiingo permaTicker of the old company
+ANSS,tiingo,2011-01-01,US000000000736,,ANSYS Inc: recycled symbol; Tiingo permaTicker of the old company
+BBBY,tiingo,2011-01-01,BBBYQ,,Bed Bath & Beyond: renamed; Tiingo keeps the history under the later symbol
+CA,tiingo,2011-01-01,US000000000517,,CA Inc: recycled symbol; Tiingo permaTicker of the old company
+DELL,tiingo,2011-01-01,US000000008722,,Dell Inc before the 2013 buyout: recycled symbol; Tiingo permaTicker of the old company
+DISCA,tiingo,2011-01-01,WBD,,Discovery A: renamed; Tiingo keeps the history under the later symbol
+DTV,tiingo,2011-01-01,US000000012569,,DIRECTV Group (listed as DTV1): recycled symbol; Tiingo permaTicker of the old company
+ENDP,tiingo,2011-01-01,ENDPQ,,Endo: renamed; Tiingo keeps the history under the later symbol
+FB,tiingo,2011-01-01,META,,Facebook: renamed; Tiingo keeps the history under the later symbol
+FOX,tiingo,2011-01-01,TFCF,2019-03-18,Twenty-First Century Fox B; FOX is Fox Corp from 2019-03-19
+FOXA,tiingo,2011-01-01,TFCFA,2019-03-18,Twenty-First Century Fox A; FOXA is Fox Corp from 2019-03-19
+GOLD,tiingo,2011-01-01,US000000005934,,Randgold Resources: recycled symbol; Tiingo permaTicker of the old company
+GOOG,tiingo,2011-01-01,GOOGL,2014-04-02,Google class A traded as GOOG until 2014-04-02
+HANS,tiingo,2011-01-01,MNST,,Hansen Natural: renamed; Tiingo keeps the history under the later symbol
+KFT,tiingo,2011-01-01,MDLZ,,Kraft Foods Inc: renamed; Tiingo keeps the history under the later symbol
+LINTA,tiingo,2011-01-01,QVCAQ,,Liberty Interactive A: renamed; Tiingo keeps the history under the later symbol
+LMCK,tiingo,2011-01-01,FWONK,,Liberty Media C: renamed; Tiingo keeps the history under the later symbol
+NWSA,tiingo,2011-01-01,TFCFA,2013-06-28,old News Corp A; NWSA is the new News Corp from 2013-07-01
+PCLN,tiingo,2011-01-01,BKNG,,Priceline: renamed; Tiingo keeps the history under the later symbol
+QRTEA,tiingo,2011-01-01,QVCAQ,,Qurate Retail A: renamed; Tiingo keeps the history under the later symbol
+QVCA,tiingo,2011-01-01,QVCAQ,,QVC Group A: renamed; Tiingo keeps the history under the later symbol
+RIMM,tiingo,2011-01-01,BB,,Research In Motion: renamed; Tiingo keeps the history under the later symbol
+SHLD,tiingo,2011-01-01,SHLDQ,,Sears Holdings: renamed; Tiingo keeps the history under the later symbol
+SNDK,tiingo,2011-01-01,US000000000217,2016-12-31,old SanDisk: recycled symbol; Tiingo permaTicker of the old company; SNDK is the new Sandisk from 2025
+SPLS,tiingo,2011-01-01,US000000002661,,Staples Inc: recycled symbol; Tiingo permaTicker of the old company
+VIP,tiingo,2011-01-01,VEON,,VimpelCom: renamed; Tiingo keeps the history under the later symbol
+WLTW,tiingo,2011-01-01,WTW,,Willis Towers Watson: renamed; Tiingo keeps the history under the later symbol

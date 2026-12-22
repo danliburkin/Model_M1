@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.Rk is done (0 A, 0 B). STOP for S3.4. The owner starts S3.4 in the lab.
+- Stage: 3. S3.4 in the lab: the owner reruns `ciks`, the SEC pulls and Tiingo with the new aliases. Meanwhile the builder builds S3.Fy and review S3.Rl in the workshop, then STOP for S3.4.
 
 ## Last task
 - 2026-12-22: S3.Rk. Review of S3.Fx. 0 A, 0 B. Files: `docs/v2/reviews/S3.Rk.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 463 passed.
 
 ## Next
-- S3.4 [DAN]: 2026 rates, aliases, reused tickers, export. RUNBOOK §6.3b.
+- S3.Fy [AGENT]: compare the SEC clocks in New York time.
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 463 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -166,6 +166,11 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 (owner): Claude's review of S3.Fu, S3.Fv and S3.Fw. The delete lookups, the progress file and the runner are accepted: the runner recorded a failing job and went on, and recorded Ctrl+C. The dashboard was run in a browser on simulated progress: it refreshes, but the refresh drops the picked run, and a stopped job shows 0 minutes left. Task S3.Fx fixes both and S3.Rj-1. None of this touches stored data.
 - 2026-12-22 (owner): REVIEW item 9 now asks the reviewer to time a changed query on a table of the real size. S3.Ri read the slow S3.Ft delete and reported 0 findings.
 - S3.Fx: `list_runs` stores `start`, the index of that `run_start` in the events list after blank lines and a cut last line are skipped. `events_for_run` takes that index. The run list value `DOWNLOAD_LATEST_RUN` is -1 and follows `runs[-1]` on each refresh; other options are start positions, newest first. A stopped or failed job with units left has `time_left_hours` None; a stopped or failed job that finished every unit still shows 0.0. The jobs table progress column is `units_done / to_pull`. Row counts use thousands separators. `st.fragment` is called as a function around `_draw_run`. The S3.Fw line that refreshed with a meta tag is superseded.
+- 2026-12-22 (owner): Tiingo aliases. `gaps.md` showed 37 symbols with 28,647 missing membership days (7% of the S2 table). 27 `tiingo` rows were added to `data/ticker_alias.csv` from Tiingo's public ticker list and a test of its search endpoint. Renamed companies use the later symbol. Recycled symbols (ALTR, ANSS, CA, DELL, DTV, GOLD, SNDK, SPLS) use the old company's permaTicker.
+- 2026-12-22 (owner): known Tiingo holes, accepted. APOL, BMC, BRCM, LIFE, LLTC and STRZA have no Tiingo prices for their membership days before 2016-01-04 (4,326 membership days, about 1%). Their earnings events have no return and are dropped and counted. All six left the index through a purchase, a removal or a merger, so the loss is not random.
+- 2026-12-22 (owner): CIK fixes in `data/cik_manual.csv` from `reused.md`. PRGO is Perrigo Co (820096) until 2013-12-18, the day of the Elan deal, then Perrigo Co plc (1585364). VIP is VimpelCom Ltd (1468091). MICC is Millicom International Cellular SA (912958). AVGO 2016, ARM 2026 and SPLK 2024 need no change: the CIK is right, and no periodic report fell in those membership days' year.
+- 2026-12-22 (owner): known option holes, accepted. Alpaca has no option bar before 2024-01-18 for any symbol. ABNB, ADBE, ADI, ADP, ADSK, AEP, ANSS, ASML, AVGO and AZN have none before 2024-03-07; a second pull of ABNB, ADBE and AVGO for 2024-02-05 to 2024-03-06 returned contracts and 0 bars. The coverage rule (P§3.5) lets these names in later.
+- 2026-12-22 (owner): ANSS lacks Alpaca bars from 2025-07-17 to 2025-07-25, after its purchase by Synopsys: the membership file keeps it a few days longer. No action.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.

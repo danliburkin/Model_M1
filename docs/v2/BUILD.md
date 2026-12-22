@@ -281,6 +281,7 @@ tests/test_<module>.py, tests/fixtures/
 ### F5. Tiingo
 - **Symbols.** S2 symbols: members on any session 2012-01-03 → 2026-04-30, plus SPY and QQQ.
 - **Request.** One request per symbol for 2011-01-01 → 2026-04-30, with the header `Authorization: Token <key>`.
+- **Aliases.** A `tiingo` row in `data/ticker_alias.csv` gives the query symbol of a renamed member. For a symbol that another company uses now, the query symbol is the old company's Tiingo permaTicker (for example `US000000000217`); the prices endpoint accepts it on the free plan (tested 2026-12-22).
 - **Pacing.** Paced by `TIINGO_PACE_S` (default 75 s). Resumable.
 - **Command line.** `--tickers A,B` or `--universe s2` (members on any session 2012-01-03 → 2026-04-30, plus SPY and QQQ).
 - **Limits.** The free plan's hourly and monthly limits were not verified here. The owner checks his account page and sets `TIINGO_PACE_S` accordingly.
@@ -335,7 +336,7 @@ tests/test_<module>.py, tests/fixtures/
 
 ### F10. Events and surprises (protocol §6.1–§6.7)
 1. **Event.** An Item 2.02 filing of a CIK mapped to a member ticker on the filing date.
-2. **acceptance_ny.** The `<ACCEPTANCE-DATETIME>` header value, read as New York local time. `checks sec` reports any disagreement with `acceptance_json`.
+2. **acceptance_ny.** The `<ACCEPTANCE-DATETIME>` header value, read as New York local time. `acceptance_json` is UTC: `checks sec` converts it to New York time and reports any difference.
 3. **Day 0.** Accepted before 16:00 New York: that session (the next session if the day is not a session). At 16:00 or later: the next session.
 4. **Drop rule.** Acceptance more than one business day after `release_date`, or an unreadable release date.
 5. **Fiscal quarter.** The latest quarterly EPS period end (from `sec_fact`) that falls before the filing date and within 120 days of it. When several filings match one quarter, keep the first.
@@ -533,6 +534,7 @@ From the M1 code review (`claude/CODE_REVIEW_M1_d960af4.md` in the project). Eve
 7. **Purge and gap.** Units are sessions, not calendar days. `src/model.py` PurgedKFold is not used. Label lengths: H-V 5 and 21 sessions, H-S1 5. H-S1 gap: 6 sessions. A test checks `PURGE_SESSIONS ≥ FORWARD_SESSIONS`, and `research/splits.py` uses `FORWARD_SESSIONS`. If that test fails on Stage 0 code, stop (§7.4).
 8. **Tests and DDL.** Tests set no environment variables or keys. DDL lives only in `v2/sql/*.sql`. `python -m pytest -q` passes with an empty environment.
 9. **Progress.** Every `pull_*` job prints a start line before its first request (units planned, already done, to pull), one line per unit it pulls (time, unit number out of the units to pull, the `job_log` args, the status, the rows received from the provider and the rows written to each raw table, plus rows deleted or dropped as holdout when there are any) and an end line (units by status, totals, minutes). Lines carry counts, unit names, times and `job_log` notes only: no data values, headers or keys. Each line is flushed at once, so a piped log shows it. Test: captured output on fixtures. The same events go to `data/progress.jsonl` (git-ignored), one JSON line each, and the download dashboard reads only that file (owner, 2026-12-22).
+10. **Symbol changes.** A Tiingo return is never computed across two query symbols. On the first session of a new `ticker_alias` segment the return is NULL. FOX moves from Twenty-First Century Fox to Fox Corp on 2019-03-19: a return across that date compares two companies (owner, 2026-12-22).
 
 Holdout in raw: no download stores a row dated after 2026-04-30 (§0.4 rule 3). Rates rows after that date are dropped before storing. A filing or document is stored only with an acceptance date on or before 2026-04-30, and a fact only with a filed date on or before it. Events keep day 0 on or before 2026-04-29 (P§6.1). Contract listing metadata (expiry dates) is exempt.
 
@@ -585,7 +587,7 @@ Source: provider documentation and the 2026-12-16 probe (`claude/NOTE_OPTION_DAT
 ```json
 {"cik": "320193", "filings": {
   "recent": {"accessionNumber": ["0000320193-24-000006"], "filingDate": ["2024-02-01"],
-             "reportDate": ["2024-02-01"], "acceptanceDateTime": ["2024-02-01T16:30:55.000Z"],
+             "reportDate": ["2024-02-01"], "acceptanceDateTime": ["2024-02-01T21:30:55.000Z"],
              "form": ["8-K"], "items": ["2.02,9.01"], "primaryDocument": ["aapl-20240201.htm"]},
   "files": [{"name": "CIK0000320193-submissions-001.json"}]}}
 ```
