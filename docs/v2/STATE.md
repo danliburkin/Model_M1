@@ -10,13 +10,13 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. Review S3.Rj is written (0 A, 1 B). STOP for S3.3. The lab downloads stay on the owner's runner until that run ends.
+- Stage: 3. S3.3 is done. The builder builds S3.Fx and review S3.Rk in the workshop, then STOP for S3.4. The owner starts S3.4 in the lab.
 
 ## Last task
 - 2026-12-22: S3.Rj. Review of S3.Fu, S3.Fv and S3.Fw. 0 A, 1 B: two runs in the same second share a `run_id`, and the dashboard then draws the first of those runs. Files: `docs/v2/reviews/S3.Rj.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 457 passed.
 
 ## Next
-- S3.3 [DAN]: run the full downloads in RUNBOOK §6.3. Read `docs/v2/reviews/S3.Rj.md` first.
+- S3.Fx [AGENT]: dashboard fixes.
 
 ## Test status
 - 2026-12-22: `python -m pytest -q` — 457 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
@@ -162,6 +162,9 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 (owner): Streamlit listens on every network interface by default; `.streamlit/config.toml` binds it to 127.0.0.1 (task S3.Fw).
 - S3.Fv: progress JSON `at` is the job clock as ISO UTC with a trailing `Z`. `received`, `written` and `deleted` are objects of name to count. Runner lines are `=== HH:MM:SS UTC start <name>` and `=== HH:MM:SS UTC exit <code>`. `run_end` stores `failed`, the count of non-zero exits. Ctrl+C writes `run_stop` and returns 130. Tests point `PROGRESS_PATH` at a temp file, so they do not write `data/`. The runner job list includes 2026 rates, as PLAN S3.Fv lists.
 - S3.Fw: dashboard job rows follow the runner job list. Progress events named `pull_sec` belong to the runner job between `job_start` and `job_exit`, because filings, documents and facts all write job `pull_sec`. Checks jobs write no start, unit or end events, so their units, rate and time left stay empty. The rate window ends at now for a running job and at the job's last line for a finished job. Time left is units left divided by that rate, and is blank when the rate is 0. A truncated last JSON line is skipped. Refresh is a meta tag every 30 seconds, because AGENTS allows only `st.cache_data` as a GUI decorator. Job-row helpers live in `v2/download_jobs.py` so `download_view.py` stays under 200 lines.
+- 2026-12-22 (owner): S3.3 is done. Run 2 (lab at `f835b17`) finished at 20:42:55 local. Tiingo exit 0 at 19:33:36, with 404 for ENDP, HANS, LINTA and RIMM. SEC filings and facts exit 0 (232 CIKs). SEC documents exit 1: 3 of 5,866 failed with SEC HTTP 502 or 504 (0000743988-21-000033, 0001193125-13-187274, 0001570585-15-000023); the rerun fetched all 3. `checks gaps` and `checks sec` were run again after it. Option units finished up to 2026-12-22 11:58 UTC were written by `efc2c2a`; everything later by `f835b17`.
+- 2026-12-22 (owner): Claude's review of S3.Fu, S3.Fv and S3.Fw. The delete lookups, the progress file and the runner are accepted: the runner recorded a failing job and went on, and recorded Ctrl+C. The dashboard was run in a browser on simulated progress: it refreshes, but the refresh drops the picked run, and a stopped job shows 0 minutes left. Task S3.Fx fixes both and S3.Rj-1. None of this touches stored data.
+- 2026-12-22 (owner): REVIEW item 9 now asks the reviewer to time a changed query on a table of the real size. S3.Ri read the slow S3.Ft delete and reported 0 findings.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.

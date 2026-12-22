@@ -29,7 +29,7 @@ Write one line per item: what you compared (file:line against B§ or P§) and th
 6. Tests. For the tests in scope: which compare with a value worked out independently (by hand, from the spec, from a known case), and which only with the code's own output? Any test deleted or weakened (`git diff` of `tests/` over the scope).
 7. Silent drops. A filter, `except`, `continue` or `WHERE` that drops rows with no count in a check file or in the job's output.
 8. Credentials. Any path by which an API key or token could reach `http_log`, a printed line, a check file or the GUI.
-9. Scale. Estimate the rows of the real run (symbols × sessions × contracts or filings, from config and RUNBOOK). Flag a step whose time or memory grows badly with them: row-by-row inserts, `executemany` of millions of rows, whole tables loaded into pandas. Give the estimate.
+9. Scale. Estimate the rows of the real run (symbols × sessions × contracts or filings, from config and RUNBOOK). Flag a step whose time or memory grows badly with them: row-by-row inserts, `executemany` of millions of rows, whole tables loaded into pandas. Give the estimate. If the scope adds or changes a query on a raw or research table, time it on an in-memory table of the real run's size, before and after the change, and give both times.
 10. Runbook. Each command in the RUNBOOK sections named in the task line exists with those arguments and does what the section says.
 11. Review rules. Each B§10 rule that the scope touches: held or broken, with file:line.
 
