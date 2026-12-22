@@ -208,3 +208,41 @@ def test_a_year_outside_the_window_or_a_repeat_raises_before_a_request() -> None
         pull_rates.parse_args(["--years", "2024", "2024"])
     assert fake.calls == []
     assert pull_rates.parse_args(["--years", "2024", "2025"]) == [2024, 2025]
+
+
+def test_progress_lines_match_stored_rate_rows(capsys) -> None:
+    con = _con()
+    _run(con, FakeGet([_fixture("treasury_2024.csv")]), [2024])
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "pull_rates planned=1 done=0 to_pull=1"
+    assert "year=2024" in lines[1]
+    assert "received 2 rows" in lines[1]
+    assert "wrote treasury_curve 2" in lines[1]
+    assert con.execute("SELECT COUNT(*) FROM treasury_curve").fetchone()[0] == 2
+    assert lines[-1].startswith("pull_rates end ok=1 empty=0 error=0")
+    assert "wrote treasury_curve 2" in lines[-1]
+
+
+def test_progress_empty_error_and_holdout_rate_units(capsys) -> None:
+    con = _con()
+    _run(con, FakeGet(["Date,3 Mo\n"]), [2024])
+    empty_lines = capsys.readouterr().out.splitlines()
+    assert ": empty," in empty_lines[1]
+    assert empty_lines[-1].startswith("pull_rates end ok=0 empty=1 error=0")
+
+    class ErrorGet:
+        def __call__(self, url, params=None, headers=None, timeout=None):
+            return Response("down", status_code=500)
+
+    with pytest.raises(RuntimeError, match="units failed"):
+        _run(con, ErrorGet(), [2025])
+    error_lines = capsys.readouterr().out.splitlines()
+    assert ": error," in error_lines[1]
+    assert "note " in error_lines[1]
+    assert error_lines[-1].startswith("pull_rates end ok=0 empty=0 error=1")
+    holdout = _con()
+    _run(holdout, FakeGet(["Date,3 Mo\n04/30/2026,4.20\n05/04/2026,4.21\n"]), [2026])
+    holdout_lines = capsys.readouterr().out.splitlines()
+    assert "received 2 rows" in holdout_lines[1]
+    assert "wrote treasury_curve 1" in holdout_lines[1]
+    assert "dropped 1 holdout" in holdout_lines[1]

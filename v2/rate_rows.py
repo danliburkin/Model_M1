@@ -15,6 +15,22 @@ from datetime import date, datetime
 from v2 import config
 
 
+def csv_counts(text: str, year: int) -> tuple[int, int]:
+    """(non-blank CSV rows, rows dated after LAST_INCLUDED_DATE)."""
+    reader = _reader(text)
+    _require_columns(_names(reader))
+    received = 0
+    holdout = 0
+    for raw in reader:
+        row = _cells(raw)
+        if _blank(row):
+            continue
+        received += 1
+        if _day(row, year) > config.LAST_INCLUDED_DATE:
+            holdout += 1
+    return received, holdout
+
+
 def rows_from(text: str, year: int) -> list[tuple[date, float]]:
     """(date, bill_3m percent) for one year. The last copy of a date wins.
 

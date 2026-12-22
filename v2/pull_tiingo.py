@@ -17,7 +17,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import alias_rows, config, db, job_units, keys, tiingo_plan, tiingo_store
+from v2 import alias_rows, config, db, job_units, keys, progress, tiingo_plan, tiingo_store
 
 
 def _utc_now() -> datetime:
@@ -51,20 +51,23 @@ def run(
     loaded = alias_rows.read_aliases(path)
     alias_rows.write_aliases(con, loaded)
     symbols = tiingo_plan.universe_symbols(con, tickers)
-    pending = _pending(con, tiingo_plan.work_items(loaded, symbols))
+    planned = tiingo_plan.work_items(loaded, symbols)
+    pending = _pending(con, planned)
     headers = _headers(key)
+    state = progress.begin(tiingo_plan.JOB, len(planned), len(planned) - len(pending), clock)
     total = 0
     failed = 0
     missing = []
     for item in pending:
         try:
-            total += tiingo_store.pull_one(con, get, headers, item, clock, sleep)
+            total += tiingo_store.pull_one(con, get, headers, item, clock, sleep, state)
         except RuntimeError:
             failed += 1
         if _not_found(con, item):
             missing.append(item[0])
     for ticker in sorted(set(missing)):
-        print(ticker)
+        progress.say(ticker)
+    progress.end(state, clock)
     job_units.finish(failed, tiingo_plan.JOB)
     return total
 

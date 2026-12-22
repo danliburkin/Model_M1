@@ -416,13 +416,15 @@ def test_404_is_logged_and_the_next_symbol_is_requested(tmp_path, capsys) -> Non
     assert con.execute(
         "SELECT COUNT(*) FROM tiingo_daily WHERE ticker = 'CTRP'"
     ).fetchone()[0] == 0
-    assert capsys.readouterr().out.splitlines() == ["CTRP"]
+    first_lines = capsys.readouterr().out.splitlines()
+    assert "CTRP" in first_lines
     again = MapGet(
         {config.TIINGO + "/tiingo/daily/CTRP/prices": (page, 200)}
     )
     assert _run(con, again, path, ["AAPL", "CTRP", "MSFT"], clock) == 1
     assert [_symbol(url) for url in again.calls] == ["CTRP"]
-    assert capsys.readouterr().out == ""
+    again_lines = capsys.readouterr().out.splitlines()
+    assert "CTRP" not in again_lines
 
 
 def test_command_line_accepts_tickers_or_universe_s2() -> None:
@@ -434,3 +436,41 @@ def test_command_line_accepts_tickers_or_universe_s2() -> None:
         pull_tiingo.parse_args(["--tickers", "AAPL", "--universe", "s2"])
     with pytest.raises(RuntimeError, match="no tickers"):
         pull_tiingo.parse_args(["--tickers", ","])
+
+
+def test_progress_lines_match_stored_tiingo_rows(tmp_path, capsys) -> None:
+    con = _con()
+    page = _fixture("tiingo_daily.json")
+    _run(con, FakeGet([page]), _alias(tmp_path, ""), ["NVDA"])
+    lines = capsys.readouterr().out.splitlines()
+    assert KEY not in "\n".join(lines)
+    assert lines[0] == "pull_tiingo planned=1 done=0 to_pull=1"
+    assert "ticker=NVDA" in lines[1]
+    assert "received 4 rows" in lines[1]
+    assert "wrote tiingo_daily 2" in lines[1]
+    assert "dropped 1 holdout" in lines[1]
+    assert con.execute("SELECT COUNT(*) FROM tiingo_daily").fetchone()[0] == 2
+    assert lines[-1].startswith("pull_tiingo end ok=1 empty=0 error=0")
+    assert "wrote tiingo_daily 2" in lines[-1]
+
+
+def test_progress_empty_and_error_tiingo_units(tmp_path, capsys) -> None:
+    con = _con()
+    path = _alias(tmp_path, "")
+    _run(con, FakeGet([[]]), path, ["AAPL"])
+    empty_lines = capsys.readouterr().out.splitlines()
+    assert KEY not in "\n".join(empty_lines)
+    assert ": empty," in empty_lines[1]
+    assert empty_lines[-1].startswith("pull_tiingo end ok=0 empty=1 error=0")
+
+    class ErrorGet:
+        def __call__(self, url, params=None, headers=None, timeout=None):
+            return Response({}, status_code=500)
+
+    with pytest.raises(RuntimeError, match="units failed"):
+        _run(con, ErrorGet(), path, ["MSFT"])
+    error_lines = capsys.readouterr().out.splitlines()
+    assert KEY not in "\n".join(error_lines)
+    assert ": error," in error_lines[1]
+    assert "note " in error_lines[1]
+    assert error_lines[-1].startswith("pull_tiingo end ok=0 empty=0 error=1")

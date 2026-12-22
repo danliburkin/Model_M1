@@ -610,3 +610,54 @@ def test_document_404_writes_no_row_and_the_job_goes_on() -> None:
     ).fetchone()
     assert (status, note, rows) == ("empty", "404 no data", 0)
     assert written == 1
+
+
+def test_progress_lines_match_stored_sec_rows(capsys) -> None:
+    con = _con()
+    _run(con, FakeGet(_pages()), "filings")
+    filing_lines = capsys.readouterr().out.splitlines()
+    assert filing_lines[0] == "pull_sec planned=1 done=0 to_pull=1"
+    assert "filings ciks=1" in filing_lines
+    unit = [line for line in filing_lines if " UTC pull_sec " in line][0]
+    assert "received 6 filings" in unit
+    assert "wrote sec_filing 3, sec_periodic 2" in unit
+    assert "dropped 1 holdout" in unit
+    assert con.execute("SELECT COUNT(*) FROM sec_filing").fetchone()[0] == 3
+    assert con.execute("SELECT COUNT(*) FROM sec_periodic").fetchone()[0] == 2
+    assert filing_lines[-1].startswith("pull_sec end ok=1 empty=0 error=0")
+    _run(con, FakeGet(_pages()), "facts")
+    fact_lines = capsys.readouterr().out.splitlines()
+    assert "facts ciks=1" in fact_lines
+    fact_unit = [line for line in fact_lines if " UTC pull_sec " in line][0]
+    assert "received 5 facts" in fact_unit
+    assert "wrote sec_fact 4" in fact_unit
+    assert "dropped 1 holdout" in fact_unit
+    assert con.execute("SELECT COUNT(*) FROM sec_fact").fetchone()[0] == 4
+    _run(con, FakeGet(_pages()), "documents")
+    doc_lines = capsys.readouterr().out.splitlines()
+    assert "documents=2" in doc_lines
+    doc_units = [line for line in doc_lines if " UTC pull_sec " in line]
+    assert len(doc_units) == 2
+    assert all("received 1 documents" in line for line in doc_units)
+    assert all("wrote sec_document 1" in line for line in doc_units)
+    assert con.execute("SELECT COUNT(*) FROM sec_document").fetchone()[0] == 2
+    assert doc_lines[-1].startswith("pull_sec end ok=2 empty=0 error=0")
+
+
+def test_progress_empty_and_error_sec_units(capsys) -> None:
+    con = _con()
+    gone = "https://data.sec.gov/submissions/CIK0000320193.json"
+    _run(con, StatusGet(_pages(), {gone}), "filings")
+    empty_lines = capsys.readouterr().out.splitlines()
+    assert any(": empty," in line and "404 no data" in line for line in empty_lines)
+    assert empty_lines[-1].startswith("pull_sec end ok=0 empty=1 error=0")
+
+    class ErrorGet:
+        def __call__(self, url, params=None, headers=None, timeout=None):
+            return Response({"message": "down"}, status_code=500)
+
+    with pytest.raises(RuntimeError, match="units failed"):
+        _run(_con(), ErrorGet(), "facts")
+    error_lines = capsys.readouterr().out.splitlines()
+    assert any(": error," in line and "note " in line for line in error_lines)
+    assert error_lines[-1].startswith("pull_sec end ok=0 empty=0 error=1")

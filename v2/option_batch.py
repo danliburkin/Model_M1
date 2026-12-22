@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from v2 import config, http, job_units, option_expiry, option_rows, option_store, stock_rows
+from v2 import config, http, job_units, option_expiry, option_rows, option_store, progress, received, stock_rows
 
 
 def pull_pair(
@@ -17,22 +17,33 @@ def pull_pair(
     end: date,
     clock,
     sleep,
+    state=None,
 ) -> int:
     """Store this pair and return how many bars were written."""
     started = clock()
     try:
-        contracts, bars = _fetch(
+        contracts, bars, got_contracts, got_bars, holdout = _fetch(
             con, get, headers, underlying, expiry, start, end, clock, sleep
         )
-        count = option_store.replace_pair(
+        wrote_c, wrote_b, del_c, del_b = option_store.pair_counts(
             con, underlying, expiry, start, end, contracts, bars
         )
-        status = job_units.row_status(count)
-        _log(con, underlying, expiry, start, end, started, clock(), count, status, None)
-        return count
+        status = job_units.row_status(wrote_b)
+        finished = clock()
+        _log(con, underlying, expiry, start, end, started, finished, wrote_b, status, None)
+        _print_unit(
+            state, underlying, expiry, start, end, started, finished, status,
+            got_contracts, got_bars, wrote_c, wrote_b, del_c, del_b, holdout, None,
+        )
+        return wrote_b
     except Exception as error:
         note = str(error)
-        _log(con, underlying, expiry, start, end, started, clock(), 0, config.JOB_ERROR, note)
+        finished = clock()
+        _log(con, underlying, expiry, start, end, started, finished, 0, config.JOB_ERROR, note)
+        _print_unit(
+            state, underlying, expiry, start, end, started, finished, config.JOB_ERROR,
+            0, 0, 0, 0, 0, 0, 0, note,
+        )
         raise
 
 
@@ -49,18 +60,45 @@ def _fetch(con, get, headers, underlying, expiry, start, end, clock, sleep):
         clock, sleep,
     )
     contracts = option_rows.contract_rows(pages, underlying, expiry)
+    got_contracts = received.option_contracts(pages)
     kept = [row[0] for row in contracts if row[7]]
     bar_start, bar_end = option_expiry.bar_window(expiry, start, end)
     if not kept or bar_start > bar_end:
-        return contracts, []
+        return contracts, [], got_contracts, 0, 0
     bars = []
+    got_bars = 0
+    holdout = 0
     url = config.ALPACA_DATA + "/v1beta1/options/bars"
     for batch in option_rows.batches(kept, config.BAR_BATCH):
-        pages = _pages(
+        bar_pages = _pages(
             con, get, headers, _bar_params(batch, bar_start, bar_end), url, clock, sleep
         )
-        bars.extend(option_rows.bar_rows(pages, batch, bar_start, bar_end))
-    return contracts, bars
+        bars.extend(option_rows.bar_rows(bar_pages, batch, bar_start, bar_end))
+        page_bars, page_holdout = received.option_bars(bar_pages)
+        got_bars += page_bars
+        holdout += page_holdout
+    return contracts, bars, got_contracts, got_bars, holdout
+
+
+def _print_unit(
+    state, underlying, expiry, start, end, started, finished, status,
+    got_c, got_b, wrote_c, wrote_b, del_c, del_b, holdout, note,
+) -> None:
+    if state is None:
+        return
+    args = option_expiry.pair_args(underlying, expiry, start, end)
+    progress.pulled(
+        state,
+        finished,
+        started,
+        args,
+        status,
+        [("contracts", got_c), ("bars", got_b)],
+        [("option_contract", wrote_c), ("option_bar", wrote_b)],
+        [("option_contract", del_c), ("option_bar", del_b)],
+        holdout,
+        note,
+    )
 
 
 def _pages(con, get, headers, params: dict, url: str, clock, sleep) -> list:

@@ -32,8 +32,13 @@ BAR_COLUMNS = (
 
 def replace_pair(con, underlying, expiry, start, end, contracts: list, bars: list) -> int:
     """Upsert contracts and bars, then drop window bars the response no longer has."""
+    return pair_counts(con, underlying, expiry, start, end, contracts, bars)[1]
 
-    def write() -> int:
+
+def pair_counts(con, underlying, expiry, start, end, contracts: list, bars: list) -> tuple:
+    """(contracts written, bars written, contracts deleted, bars deleted)."""
+
+    def write() -> tuple:
         db.upsert_keep(
             con,
             "option_contract",
@@ -43,14 +48,14 @@ def replace_pair(con, underlying, expiry, start, end, contracts: list, bars: lis
             replace=("kept", "drop_reason"),
         )
         db.upsert_keep(con, "option_bar", BAR_COLUMNS, ("contract", "date"), bars)
-        _delete_missing_bars(con, underlying, expiry, start, end, bars)
-        _drop_unused(con, underlying, expiry, contracts)
-        return len(bars)
+        bars_deleted = _delete_missing_bars(con, underlying, expiry, start, end, bars)
+        contracts_deleted = _drop_unused(con, underlying, expiry, contracts)
+        return len(contracts), len(bars), contracts_deleted, bars_deleted
 
     return db.run_unit(con, write)
 
 
-def _delete_missing_bars(con, underlying, expiry, start, end, bars) -> None:
+def _delete_missing_bars(con, underlying, expiry, start, end, bars) -> int:
     wanted = {(row[0], row[1]) for row in bars}
     found = con.execute(
         """
@@ -70,11 +75,24 @@ def _delete_missing_bars(con, underlying, expiry, start, end, bars) -> None:
             "DELETE FROM option_bar WHERE contract = ? AND date = ?",
             drop,
         )
+    return len(drop)
 
 
-def _drop_unused(con, underlying: str, expiry: date, contracts: list) -> None:
+def _drop_unused(con, underlying: str, expiry: date, contracts: list) -> int:
     keep = [row[0] for row in contracts] or [""]
     marks = ", ".join(["?"] * len(keep))
+    params = [underlying, expiry, *keep]
+    deleted = int(
+        con.execute(
+            f"""
+            SELECT COUNT(*) FROM option_contract
+            WHERE underlying = ? AND expiry = ?
+              AND contract NOT IN ({marks})
+              AND contract NOT IN (SELECT DISTINCT contract FROM option_bar)
+            """,
+            params,
+        ).fetchone()[0]
+    )
     con.execute(
         f"""
         DELETE FROM option_contract
@@ -82,5 +100,6 @@ def _drop_unused(con, underlying: str, expiry: date, contracts: list) -> None:
           AND contract NOT IN ({marks})
           AND contract NOT IN (SELECT DISTINCT contract FROM option_bar)
         """,
-        [underlying, expiry, *keep],
+        params,
     )
+    return deleted

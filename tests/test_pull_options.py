@@ -421,3 +421,40 @@ def test_command_line_defaults_and_the_s1_choice() -> None:
         pull_options.parse_args(["--tickers", "AAPL", "--universe", "s1"])
     with pytest.raises(RuntimeError, match="no tickers"):
         pull_options.parse_args(["--tickers", " , "])
+
+
+def _no_key(lines: list[str]) -> None:
+    text = "\n".join(lines)
+    assert KEY not in text
+    assert SECRET not in text
+
+
+def test_progress_lines_match_stored_option_rows(capsys) -> None:
+    con = _con()
+    fake = FakeGet(_rest(_fixture("alpaca_option_contracts.json") + _fixture("alpaca_option_bars.json")))
+    _run(con, fake, ["AAPL"])
+    lines = capsys.readouterr().out.splitlines()
+    _no_key(lines)
+    assert lines[0] == "pull_options planned=5 done=0 to_pull=5"
+    unit_lines = [line for line in lines if " UTC pull_options " in line]
+    assert len(unit_lines) == 5
+    first = unit_lines[0]
+    assert "expiry=2025-04-17" in first
+    assert "received 8 contracts, 5 bars" in first
+    assert "wrote option_contract 8, option_bar 2" in first
+    assert con.execute("SELECT COUNT(*) FROM option_contract").fetchone()[0] == 8
+    assert con.execute("SELECT COUNT(*) FROM option_bar").fetchone()[0] == 2
+    assert sum(1 for line in unit_lines if ": empty," in line) == 4
+    assert lines[-1].startswith("pull_options end ok=1 empty=4 error=0")
+    assert "wrote option_contract 8, option_bar 2" in lines[-1]
+
+
+def test_progress_error_option_units(capsys) -> None:
+    con = _con()
+    with pytest.raises(RuntimeError, match="units failed"):
+        _run(con, ErrorGet(), ["AAPL"])
+    lines = capsys.readouterr().out.splitlines()
+    _no_key(lines)
+    assert lines[0] == "pull_options planned=5 done=0 to_pull=5"
+    assert sum(1 for line in lines if ": error," in line and "note " in line) == 5
+    assert lines[-1].startswith("pull_options end ok=0 empty=0 error=5")

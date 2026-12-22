@@ -415,3 +415,53 @@ def test_command_line_defaults_and_the_s1_choice() -> None:
         pull_stocks.parse_args(["--tickers", "AAPL", "--universe", "s1"])
     with pytest.raises(RuntimeError, match="no tickers"):
         pull_stocks.parse_args(["--tickers", ","])
+
+
+def _no_key(lines: list[str]) -> None:
+    text = "\n".join(lines)
+    assert KEY not in text
+    assert SECRET not in text
+
+
+def test_progress_lines_match_stored_stock_rows(tmp_path, capsys) -> None:
+    con = _con()
+    path = _alias(tmp_path, "")
+    fake = FakeGet([
+        _fixture("alpaca_stock_page1.json"),
+        _fixture("alpaca_stock_page2.json"),
+        _fixture("alpaca_stock_all.json"),
+    ])
+    _run(con, fake, path, ["AAPL"], date(2024, 3, 1), date(2024, 7, 1))
+    lines = capsys.readouterr().out.splitlines()
+    _no_key(lines)
+    assert lines[0] == "pull_stocks planned=2 done=0 to_pull=2"
+    unit_lines = [line for line in lines if " UTC pull_stocks " in line]
+    assert len(unit_lines) == 2
+    raw = [line for line in unit_lines if "adjustment=raw" in line][0]
+    adjusted = [line for line in unit_lines if "adjustment=all" in line][0]
+    assert "received 4 bars" in raw
+    assert "wrote alpaca_stock_bar 3" in raw
+    assert "received 1 bars" in adjusted
+    assert "wrote alpaca_stock_bar 1" in adjusted
+    stored = con.execute("SELECT COUNT(*) FROM alpaca_stock_bar").fetchone()[0]
+    assert stored == 4
+    assert "wrote alpaca_stock_bar 4" in lines[-1]
+    assert lines[-1].startswith("pull_stocks end ok=2 empty=0 error=0")
+
+
+def test_progress_empty_and_error_stock_units(tmp_path, capsys) -> None:
+    con = _con()
+    path = _alias(tmp_path, "")
+    empty = _fixture("alpaca_bars_empty.json")
+    _run(con, FakeGet([empty, empty]), path, ["AAPL"], date(2024, 6, 3), date(2024, 6, 4))
+    empty_lines = capsys.readouterr().out.splitlines()
+    _no_key(empty_lines)
+    assert empty_lines[0] == "pull_stocks planned=2 done=0 to_pull=2"
+    assert sum(1 for line in empty_lines if ": empty," in line) == 2
+    assert empty_lines[-1].startswith("pull_stocks end ok=0 empty=2 error=0")
+    with pytest.raises(RuntimeError, match="units failed"):
+        _run(con, ErrorGet(), path, ["MSFT"], date(2024, 6, 3), date(2024, 6, 4))
+    error_lines = capsys.readouterr().out.splitlines()
+    _no_key(error_lines)
+    assert any(": error," in line and "note " in line for line in error_lines)
+    assert error_lines[-1].startswith("pull_stocks end ok=0 empty=0 error=2")

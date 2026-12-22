@@ -4,18 +4,20 @@ from __future__ import annotations
 
 from datetime import date
 
-from v2 import config, db, http, job_units, stock_plan, stock_rows
+from v2 import config, db, http, job_units, progress, received, stock_plan, stock_rows
 
 
-def pull_batch(con, get, headers: dict, batch: list[tuple], clock, sleep) -> int:
+def pull_batch(con, get, headers: dict, batch: list[tuple], clock, sleep, state=None) -> int:
     """Fetch every page, replace those segments, and log each one."""
     started = clock()
     try:
         pages = _pages(con, get, headers, batch, clock, sleep)
         bars = stock_rows.rows_from(pages, batch)
-        return _store(con, batch, bars, started, clock)
+        return _store(con, batch, pages, bars, started, clock, state)
     except Exception as error:
-        _log_error(con, batch, started, clock(), str(error))
+        finished = clock()
+        _log_error(con, batch, started, finished, str(error))
+        _print_errors(state, batch, started, finished, str(error))
         raise
 
 
@@ -73,20 +75,25 @@ def _get_page(con, get, headers: dict, params: dict, clock, sleep):
     )
 
 
-def _store(con, batch: list[tuple], bars: list[tuple], started, clock) -> int:
+def _store(con, batch: list[tuple], pages: list, bars: list[tuple], started, clock, state) -> int:
     total = 0
     for item in batch:
-        count = replace_segment(con, item, bars)
+        count, deleted = _segment_counts(con, item, bars)
         status = job_units.row_status(count)
-        _log(con, stock_plan.segment_args(item), started, clock(), count, status, None)
+        finished = clock()
+        _log(con, stock_plan.segment_args(item), started, finished, count, status, None)
+        _print_unit(state, item, pages, started, finished, status, count, deleted, None)
         total += count
     return total
 
 
 def replace_segment(con, item: tuple, bars: list[tuple]) -> int:
     """Upsert this segment's bars, then drop dates the response no longer has."""
+    return _segment_counts(con, item, bars)[0]
 
-    def write() -> int:
+
+def _segment_counts(con, item: tuple, bars: list[tuple]) -> tuple[int, int]:
+    def write() -> tuple[int, int]:
         own = [row for row in bars if row[0] == item[0] and row[2] == item[2]]
         db.upsert_keep(
             con,
@@ -106,32 +113,45 @@ def replace_segment(con, item: tuple, bars: list[tuple]) -> int:
             ("ticker", "date", "adjustment"),
             own,
         )
-        _drop_missing_stock(con, item, own)
-        return len(own)
+        deleted = _drop_missing_stock(con, item, own)
+        return len(own), deleted
 
     return db.run_unit(con, write)
 
 
-def _drop_missing_stock(con, item: tuple, own: list[tuple]) -> None:
-    if not own:
-        con.execute(
-            """
-            DELETE FROM alpaca_stock_bar
-            WHERE ticker = ? AND adjustment = ? AND date BETWEEN ? AND ?
-            """,
-            [item[0], item[2], item[3], item[4]],
-        )
-        return
-    dates = [row[1] for row in own]
-    marks = ", ".join(["?"] * len(dates))
-    con.execute(
-        f"""
-        DELETE FROM alpaca_stock_bar
-        WHERE ticker = ? AND adjustment = ? AND date BETWEEN ? AND ?
-          AND date NOT IN ({marks})
-        """,
-        [item[0], item[2], item[3], item[4], *dates],
+def _drop_missing_stock(con, item: tuple, own: list[tuple]) -> int:
+    where = "ticker = ? AND adjustment = ? AND date BETWEEN ? AND ?"
+    params = [item[0], item[2], item[3], item[4]]
+    if own:
+        marks = ", ".join(["?"] * len(own))
+        where += f" AND date NOT IN ({marks})"
+        params.extend(row[1] for row in own)
+    deleted = int(
+        con.execute(f"SELECT COUNT(*) FROM alpaca_stock_bar WHERE {where}", params).fetchone()[0]
     )
+    con.execute(f"DELETE FROM alpaca_stock_bar WHERE {where}", params)
+    return deleted
+
+
+def _print_unit(state, item, pages, started, finished, status, written, deleted, note) -> None:
+    if state is None:
+        return
+    got, holdout = received.stock_bars(pages, item[1])
+    progress.pulled(
+        state, finished, started, stock_plan.segment_args(item), status,
+        [("bars", got)], [("alpaca_stock_bar", written)],
+        [("alpaca_stock_bar", deleted)], holdout, note,
+    )
+
+
+def _print_errors(state, batch: list[tuple], started, finished, note: str) -> None:
+    if state is None:
+        return
+    for item in batch:
+        progress.pulled(
+            state, finished, started, stock_plan.segment_args(item), config.JOB_ERROR,
+            [("bars", 0)], [("alpaca_stock_bar", 0)], [("alpaca_stock_bar", 0)], 0, note,
+        )
 
 
 def _log_error(con, batch: list[tuple], started, finished, note: str) -> None:

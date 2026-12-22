@@ -10,16 +10,16 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 4. Otherwise do the first unchecked `[AGENT]` task of the current stage, following `.ralph/PROMPT.md`.
 
 ## Now
-- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17`. Meanwhile the builder builds S3.Fs and review S3.Rh in the workshop, then STOP for S3.3.
+- Stage: 3. S3.3 run 2 downloads in the lab at `f835b17`. Meanwhile the builder built S3.Fs; next is review S3.Rh in the workshop, then STOP for S3.3.
 
 ## Last task
-- 2026-12-22: S3.Rg. Review of S3.Fq and S3.Fr. 0 A, 0 B. Files: `docs/v2/reviews/S3.Rg.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`. Tests: 408 passed.
+- 2026-12-22: S3.Fs. Every `pull_*` job prints flushed start, unit and end progress lines. Files: `v2/progress.py`, `v2/received.py`, `v2/sec_unit.py`, `v2/pull_stocks.py`, `v2/pull_options.py`, `v2/pull_tiingo.py`, `v2/pull_rates.py`, `v2/pull_sec.py`, `v2/stock_batch.py`, `v2/option_batch.py`, `v2/option_store.py`, `v2/tiingo_store.py`, `v2/sec_store.py`, `v2/rate_rows.py`, `v2/sec_filings.py`, `v2/sec_facts.py`, `tests/test_progress.py`, `tests/test_received.py`, `tests/test_pull_stocks.py`, `tests/test_pull_options.py`, `tests/test_pull_tiingo.py`, `tests/test_pull_rates.py`, `tests/test_pull_sec.py`, `docs/v2/RUNBOOK.md`, `docs/v2/PLAN.md`, `docs/v2/STATE.md`, `AGENTS.md`. Tests: 424 passed.
 
 ## Next
-- S3.Fs [AGENT]: download progress lines (B§10.9).
+- S3.Rh [AGENT]: review of S3.Fs, then STOP for S3.3.
 
 ## Test status
-- 2026-12-22: `python -m pytest -q` — 408 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
+- 2026-12-22: `python -m pytest -q` — 424 passed, 21 warnings (sklearn `C=` deprecation; joblib serial mode).
 
 ## Decisions (builder level, beyond BUILD.md §5)
 - Distribution name `model-m1`, version `2.0.0`. §2.1 lists the stack and does not name the distribution.
@@ -151,6 +151,7 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - S3.Fr: a Treasury date is still parsed as `MM/DD/YYYY` in the requested year, including a holdout date. After that date is after `LAST_INCLUDED_DATE`, `3 Mo` is not read. A bad cell on 2026-04-30 still raises `format differs`. `parse_status` is `no_header` when `<ACCEPTANCE-DATETIME>` is absent, even if the release date is also unreadable. The exhibit, release date and `exhibit_head` are still stored. Export still omits a document whose header date cannot be read. S5.1 drops `no_header` if such a row reaches events (B§4 F10). A holdout header still stores nothing. The unit is `empty` with note `holdout`. A rerun requests that empty unit again (B§10.4). `checks sec` reads the latest `documents accession=` row from `v2/sql/sec_holdout_documents.sql` and leaves that accession off Missing documents. The S3.Fj line that parsed a holdout `3 Mo` cell before the drop is superseded.
 - 2026-12-22 (owner): every `pull_*` job prints its progress: units planned, done and to pull; one line per unit with rows received and rows written; totals at the end (B§10.9, task S3.Fs). S3.3 run 1 printed nothing for 16 hours, and the database cannot be read while a job holds its lock.
 - 2026-12-22 (owner): S3.3 run 1 (lab at `efc2c2a`, runner `s33_downloads.sh`) was stopped at 13:58 local. Stocks: 482 units ok. Rates 2023 to 2025: ok. Options: 3,444 of 3,904 units ok, last unit finished 11:58 UTC. Tiingo and SEC: not started. No `error` rows. Run 2 (lab at `f835b17`, runner `s33_downloads2.sh`) started at 14:17:36 local. The first runner's exit lines showed the exit code of `date`, not of the job, so `job_log` is the record of run 1.
+- S3.Fs: start line is `{job} planned=N done=N to_pull=N`. A unit line is `{HH:MM:SS} UTC {job} {n}/{to_pull} {args}: {status}, received …; wrote …` plus deleted, holdout and note when those apply, then `{seconds} s`. The end line is `{job} end ok=N empty=N error=N; received …; wrote …; {minutes} min` and is printed before a non-zero exit. SEC uses job name `pull_sec`. Received counts parsed rows before filters: stock bars for that query; option contracts and bars; Treasury CSV rows; Tiingo rows; SEC filing rows, one document, or fact items under the stored tags. Written counts unique keys sent to each table. Holdout is a date after 2026-04-30. The S3.Fa count lines and the Tiingo 404 ticker list stay, and those lines are flushed too.
 
 ## Deviations from BUILD.md or the protocol
 - BUILD §2.2 sketches `get_json(url, params, headers, source, pace_s, get=requests.get)` without `con`, `sleep` or `clock`. Those arguments write `http_log` and let tests pace on a fake clock.
@@ -247,3 +248,4 @@ Keep this file under ~150 lines; move old "Last task" entries into "History" as 
 - 2026-12-22 S3.Rf: review of S3.Fj through S3.Fp. 0 A, 3 B. 397 passed.
 - 2026-12-22 S3.Fq: raw upserts load a DataFrame; option, stock and Tiingo units write in one transaction. 403 passed.
 - 2026-12-22 S3.Fr: holdout `3 Mo` is not parsed; missing document header is `no_header`; holdout document log is `empty` / `holdout`. 408 passed.
+- 2026-12-22 S3.Rg: review of S3.Fq and S3.Fr. 0 A, 0 B. 408 passed.

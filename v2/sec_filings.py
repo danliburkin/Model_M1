@@ -48,6 +48,24 @@ def file_names(payload: object) -> list[str]:
     return names
 
 
+def parsed_count(payload: object) -> int:
+    """Filing rows in this submissions object, before form and holdout filters."""
+    return len(_zipped(_arrays(payload)))
+
+
+def holdout_rows(payload: object) -> int:
+    """Rows whose filing date or acceptance date is on or after the holdout."""
+    count = 0
+    for row in _zipped(_arrays(payload)):
+        filed = _day(row["filing_date"])
+        accepted = _day(row["acceptance"])
+        late_filed = filed is not None and filed >= config.HOLDOUT_START
+        late_accepted = accepted is not None and accepted >= config.HOLDOUT_START
+        if late_filed or late_accepted:
+            count += 1
+    return count
+
+
 def rows_from(payload: object, cik: int) -> tuple[list[tuple], list[tuple]]:
     """8-K rows and periodic rows from one submissions object."""
     block = _arrays(payload)

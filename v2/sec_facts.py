@@ -17,6 +17,16 @@ def facts_url(cik: int) -> str:
     return config.SEC_DATA + "/api/xbrl/companyfacts/CIK" + padded + ".json"
 
 
+def parsed_count(payload: object) -> int:
+    """Fact items under the stored tags, before missing-field and holdout filters."""
+    return _walk(payload, False)
+
+
+def holdout_rows(payload: object) -> int:
+    """Fact items under the stored tags whose filed date is on or after the holdout."""
+    return _walk(payload, True)
+
+
 def rows_from(payload: object, cik: int) -> list[tuple]:
     """One row per tag, unit, period and accession."""
     if not isinstance(payload, dict):
@@ -48,6 +58,42 @@ def fetch_json(con, get, headers: dict, url: str, clock, sleep):
         sleep=sleep,
         clock=clock,
     )
+
+
+def _walk(payload: object, holdout_only: bool) -> int:
+    if not isinstance(payload, dict):
+        raise RuntimeError("SEC companyfacts JSON is not an object")
+    facts = payload.get("facts")
+    if not isinstance(facts, dict):
+        raise RuntimeError("SEC companyfacts JSON has no facts")
+    count = 0
+    wanted = set(config.FACT_TAGS)
+    for group in facts.values():
+        if not isinstance(group, dict):
+            continue
+        for tag, body in group.items():
+            if tag not in wanted or not isinstance(body, dict):
+                continue
+            count += _unit_count(body.get("units"), holdout_only)
+    return count
+
+
+def _unit_count(units, holdout_only: bool) -> int:
+    if not isinstance(units, dict):
+        return 0
+    count = 0
+    for items in units.values():
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if holdout_only:
+                filed = _day(item.get("filed"))
+                if filed is None or filed < config.HOLDOUT_START:
+                    continue
+            count += 1
+    return count
 
 
 def _unit_rows(units, cik: int, tag: str) -> list[tuple]:

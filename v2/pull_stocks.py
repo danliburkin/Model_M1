@@ -18,7 +18,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import alias_rows, config, db, job_units, keys, stock_batch, stock_plan, stock_rows
+from v2 import alias_rows, config, db, job_units, keys, progress, stock_batch, stock_plan, stock_rows
 
 
 def _utc_now() -> datetime:
@@ -59,16 +59,21 @@ def run(
     loaded = alias_rows.read_aliases(path)
     alias_rows.write_aliases(con, loaded)
     symbols = stock_plan.universe_symbols(con, start, end, tickers)
-    pending = _pending(con, stock_plan.work_items(loaded, symbols, start, end))
+    planned = stock_plan.work_items(loaded, symbols, start, end)
+    pending = _pending(con, planned)
     size = config.BAR_BATCH if batch_size is None else batch_size
     headers = _headers(key, secret)
+    state = progress.begin(stock_plan.JOB, len(planned), len(planned) - len(pending), clock)
     total = 0
     failed = 0
     for batch in stock_rows.batches(pending, size):
         try:
-            total += stock_batch.pull_batch(con, get, headers, batch, clock, sleep)
+            total += stock_batch.pull_batch(
+                con, get, headers, batch, clock, sleep, state
+            )
         except RuntimeError:
             failed += 1
+    progress.end(state, clock)
     job_units.finish(failed, stock_plan.JOB)
     return total
 

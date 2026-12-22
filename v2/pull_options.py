@@ -18,7 +18,7 @@ import duckdb
 import requests
 from dotenv import load_dotenv
 
-from v2 import config, db, job_units, keys, option_batch, option_expiry, stock_plan
+from v2 import config, db, job_units, keys, option_batch, option_expiry, progress, stock_plan
 
 
 def _utc_now() -> datetime:
@@ -56,18 +56,25 @@ def run(
     symbols = stock_plan.universe_symbols(con, start, end, tickers)
     dates = option_expiry.expiries(start, end)
     headers = _headers(key, secret)
+    planned = [(symbol, expiry) for symbol in symbols for expiry in dates]
+    pending = [
+        (symbol, expiry)
+        for symbol, expiry in planned
+        if not _done(con, symbol, expiry, start, end)
+    ]
+    state = progress.begin(
+        option_expiry.JOB, len(planned), len(planned) - len(pending), clock
+    )
     total = 0
     failed = 0
-    for symbol in symbols:
-        for expiry in dates:
-            if _done(con, symbol, expiry, start, end):
-                continue
-            try:
-                total += option_batch.pull_pair(
-                    con, get, headers, symbol, expiry, start, end, clock, sleep
-                )
-            except RuntimeError:
-                failed += 1
+    for symbol, expiry in pending:
+        try:
+            total += option_batch.pull_pair(
+                con, get, headers, symbol, expiry, start, end, clock, sleep, state
+            )
+        except RuntimeError:
+            failed += 1
+    progress.end(state, clock)
     job_units.finish(failed, option_expiry.JOB)
     return total
 
