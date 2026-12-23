@@ -4,86 +4,89 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import shutil
 import subprocess
 from datetime import date
-from pathlib import Path
 
 from v3 import config
 
-
-def month_starts() -> list[date]:
-    months = []
-    year, month = config.OPTION_FIRST_MONTH.year, config.OPTION_FIRST_MONTH.month
-    while date(year, month, 1) <= config.OPTION_LAST_MONTH:
-        months.append(date(year, month, 1))
-        month += 1
-        if month == 13:
-            year, month = year + 1, 1
-    return months
+TABLES = (
+    ("earnings", "earnings_calendar"),
+    ("earnings", "eps_history"),
+    ("earnings", "eps_estimate"),
+    ("stocks", "split"),
+    ("stocks", "dividend"),
+    ("stocks", "ohlcv"),
+)
 
 
 def next_month(day: date) -> date:
-    if day.month == 12:
-        return date(day.year + 1, 1, 1)
-    return date(day.year, day.month + 1, 1)
+    return date(day.year + day.month // 12, day.month % 12 + 1, 1)
+
+
+def month_starts() -> list[date]:
+    months = [config.OPTION_FIRST_MONTH]
+    while months[-1] < config.OPTION_LAST_MONTH:
+        months.append(next_month(months[-1]))
+    return months
 
 
 def read_sql(name: str) -> str:
     return (config.SQL_DIR / name).read_text(encoding="utf-8")
 
 
-def run_dolt(clone: Path, query: str, runner=subprocess.run) -> str:
-    result = runner(
-        ["dolt", "sql", "-r", "csv", "-q", query],
-        cwd=clone,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout
+def month_sql(name: str, month: date) -> str:
+    return read_sql(name).replace("__START__", str(month)).replace("__END__", str(next_month(month)))
 
 
-def write_csv(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(path, "wt", encoding="utf-8") as handle:
-        handle.write(text)
-
-
-def export_all(runner=subprocess.run) -> None:
-    root = config.DOLT_ROOT
-    for month in month_starts():
-        query = read_sql("option_month.sql")
-        query = query.replace("__START__", month.isoformat())
-        query = query.replace("__END__", next_month(month).isoformat())
-        text = run_dolt(root / "options", query, runner)
-        write_csv(config.DATA_DIR / f"option_chain_{month:%Y-%m}.csv.gz", text)
-    _export_one(root / "stocks", "ohlcv.sql", "ohlcv.csv.gz", runner)
-    _export_one(root / "stocks", "split.sql", "split.csv.gz", runner)
-    _export_one(root / "stocks", "dividend.sql", "dividend.csv.gz", runner)
-    _export_one(root / "earnings", "earnings_calendar.sql", "earnings_calendar.csv.gz", runner)
-    _export_one(root / "earnings", "eps_history.sql", "eps_history.csv.gz", runner)
-    _export_one(root / "earnings", "eps_estimate.sql", "eps_estimate.csv.gz", runner)
-    _write_commits(runner)
-
-
-def _export_one(clone: Path, sql_name: str, file_name: str, runner) -> None:
-    text = run_dolt(clone, read_sql(sql_name), runner)
-    write_csv(config.DATA_DIR / file_name, text)
-
-
-def _write_commits(runner) -> None:
+def clone_commits() -> str:
     lines = ["database_name,commit_hash"]
-    for name in ("options", "stocks", "earnings"):
-        text = run_dolt(config.DOLT_ROOT / name, read_sql("dolt_commit.sql"), runner)
-        commit_hash = text.strip().splitlines()[-1]
-        lines.append(f"{name},{commit_hash}")
-    write_csv(config.DATA_DIR / "dolt_commit.csv.gz", "\n".join(lines) + "\n")
+    for database in ("options", "stocks", "earnings"):
+        answer = subprocess.run(
+            ["dolt", "sql", "-r", "csv", "-q", read_sql("dolt_commit.sql")],
+            cwd=config.DOLT_ROOT / database, check=True, capture_output=True, text=True,
+        )
+        lines.append(f"{database},{answer.stdout.split()[-1]}")
+    return "\n".join(lines) + "\n"
+
+
+def check_commits() -> None:
+    """Stop when a clone changed after the first exported file."""
+    path = config.DATA_DIR / "dolt_commit.csv.gz"
+    now = clone_commits()
+    if path.exists() and gzip.decompress(path.read_bytes()).decode() != now:
+        raise RuntimeError("a Dolt clone changed: empty data/v3 and export again")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gzip.compress(now.encode()))
+
+
+def export_file(database: str, query: str, name: str) -> None:
+    """Stream one query into a gzip file. A finished file is kept."""
+    target = config.DATA_DIR / f"{name}.csv.gz"
+    if target.exists():
+        print(f"{name}: already there", flush=True)
+        return
+    part = target.with_suffix(".part")
+    with gzip.open(part, "wb", compresslevel=1) as out:
+        dolt = subprocess.Popen(
+            ["dolt", "sql", "-r", "csv", "-q", query],
+            cwd=config.DOLT_ROOT / database, stdout=subprocess.PIPE,
+        )
+        shutil.copyfileobj(dolt.stdout, out)
+        if dolt.wait() != 0:
+            raise RuntimeError(f"dolt failed for {name}")
+    part.rename(target)
+    print(f"{name}: {target.stat().st_size / 1e6:.1f} MB", flush=True)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Export v3 count inputs from the Dolt clones.")
+    parser = argparse.ArgumentParser(description="Export the v3 count inputs from the Dolt clones.")
     parser.parse_args()
-    export_all()
+    check_commits()
+    for database, name in TABLES:
+        export_file(database, read_sql(f"{name}.sql"), name)
+    for month in month_starts():
+        export_file("options", month_sql("option_month.sql", month), f"option_chain_{month:%Y-%m}")
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ def load(db_path: Path, data_dir: Path) -> None:
         db.run_sql_file(con, config.SQL_DIR / "schema.sql")
         _load_options(con, data_dir)
         for table, name, columns in TABLES:
+            print(name, flush=True)
             _copy(con, table, data_dir / name, columns)
         check(con)
     finally:
@@ -51,6 +52,7 @@ def _load_options(con, data_dir: Path) -> None:
     if not files:
         raise RuntimeError("no option_chain files")
     for path in files:
+        print(path.name, flush=True)
         _copy(
             con,
             "option_chain",
