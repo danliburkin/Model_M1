@@ -9,7 +9,7 @@ import pytest
 
 from v2 import db
 from v2.calendar_job import sessions_covering
-from v3 import config, gaps, run
+from v3 import config, count, gaps, run
 from v3.export import read_sql
 
 SESSIONS = sessions_covering(date(2023, 6, 1), date(2024, 7, 31))
@@ -127,9 +127,10 @@ def _full_database(path):
     con.execute("INSERT INTO earnings_calendar SELECT act_symbol, period_end_date + 45, 'After market close' FROM eps_history")
     con.execute("INSERT INTO earnings_calendar VALUES ('S000', DATE '2024-05-20', 'After market close')")
     con.execute(
-        "INSERT INTO lean SELECT act_symbol, date, 0.02 + (hash(act_symbol, date) % 1000) / 20000 FROM " + symbols + ", session"
+        "INSERT INTO option_chain SELECT date, act_symbol, date + 30, strike, call_put, 3, 3.2, vol, delta "
+        "FROM (SELECT act_symbol, date, 0.32 + (hash(act_symbol, date) % 1000) / 20000 AS put_vol FROM " + symbols + ", session), "
+        "LATERAL (VALUES (90, 'Put', put_vol, -0.25), (100, 'Call', 0.30, 0.50)) AS q(strike, call_put, vol, delta)"
     )
-    con.execute("CREATE TABLE option_day AS SELECT act_symbol, date FROM lean")
     con.execute("INSERT INTO ohlcv SELECT date, 'SPY', 100, 1000 FROM session")
     con.execute("INSERT INTO ohlcv SELECT date, act_symbol, 50, 1000 + i FROM session, " + symbols)
     con.execute(
@@ -137,13 +138,14 @@ def _full_database(path):
         "1 + (hash(h.act_symbol, d) % 3) / 100 FROM eps_history AS h, UNNEST([0, 35]) AS u(d)"
     )
     con.execute("INSERT INTO dolt_commit VALUES ('options', 'abc')")
-    con.execute(read_sql("report_state.sql"))
+    count.build(con)
     con.execute(
         "UPDATE ohlcv SET close = 45 FROM report_state AS r, session AS s, lean AS l, lean AS e "
         "WHERE ohlcv.act_symbol = r.act_symbol AND s.n = r.end_n AND ohlcv.date = s.date "
         "AND l.act_symbol = r.act_symbol AND l.date = r.last_date "
         "AND e.act_symbol = r.act_symbol AND e.date = r.earlier_date AND l.lean > e.lean"
     )
+    con.execute("UPDATE lean SET lean = 0")  # the run has to read the quotes again
     con.close()
 
 

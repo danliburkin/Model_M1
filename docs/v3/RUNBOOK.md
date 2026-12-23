@@ -41,4 +41,4 @@ python -m v3.run
 git add docs/v3/RESULT.md research/ledger.jsonl && git commit -m "Owner: v3 run" && git push
 ```
 
-`v3.run` does not start below 15,000 reports, after an earlier run, or with uncommitted code.
+`v3.run` first counts again, so the readings follow the committed rules. It does not start below 15,000 reports, after an earlier run, or with uncommitted code.

@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 import numpy as np
 
 from v2 import db, ledger
-from v3 import config, gaps
+from v3 import config, count, gaps
 from v3.export import read_sql
 from v3.run_report import write_result
 
@@ -28,14 +28,15 @@ def uncommitted() -> str:
 
 
 def check_ready(con) -> None:
-    """Stop below the gate, after an earlier run, or with uncommitted code."""
-    complete = con.execute("SELECT COUNT(*) FROM report_state WHERE reason IS NULL").fetchone()[0]
-    if complete < config.COUNT_GATE:
-        raise RuntimeError(f"{complete} reports are fewer than {config.COUNT_GATE}: no run")
+    """Stop after an earlier run, with uncommitted code, or when a fresh count is below the gate."""
     if config.LEDGER_PATH.exists() and '"stage":"v3"' in config.LEDGER_PATH.read_text(encoding="utf-8"):
         raise RuntimeError("the v3 test has already run")
     if uncommitted():
         raise RuntimeError(f"commit these files first:\n{uncommitted()}")
+    count.build(con)
+    complete = con.execute("SELECT COUNT(*) FROM report_state WHERE reason IS NULL").fetchone()[0]
+    if complete < config.COUNT_GATE:
+        raise RuntimeError(f"{complete} reports are fewer than {config.COUNT_GATE}: no run")
 
 
 def pick_dates(con) -> None:

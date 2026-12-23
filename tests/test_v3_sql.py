@@ -2,6 +2,8 @@
 
 from datetime import date, timedelta
 
+import pytest
+
 from v2 import db
 from v2.calendar_job import sessions_covering
 from v3 import config
@@ -81,6 +83,34 @@ def test_expiry_nearer_thirty_days():
     _option(con, DAY, 90, "Put", -0.25, vol=0.55, expiry=far)
     _option(con, DAY, 100, "Call", 0.50, vol=0.22, expiry=far)
     assert _lean(con) == [(0.41 - 0.21,)]
+    con.close()
+
+
+def _smile(con, puts, calls, expiry=EXPIRY):
+    for kind, quotes in (("Put", puts), ("Call", calls)):
+        for strike, (delta, vol) in enumerate(quotes, 50):
+            _option(con, DAY, strike, kind, delta, vol=vol, expiry=expiry)
+
+
+def test_line_between_the_strikes_around_each_target():
+    con = _con()
+    _smile(con, [(-0.10, 0.50), (-0.20, 0.44), (-0.40, 0.36)], [(0.20, 0.25), (0.45, 0.26), (0.70, 0.31)])
+    assert _lean(con)[0][0] == pytest.approx(0.42 - 0.27)
+    con.close()
+
+
+def test_leg_with_one_side_keeps_the_nearest_strike():
+    con = _con()
+    _smile(con, [(-0.04, 0.60), (-0.30, 0.40), (-0.44, 0.35)], [(0.50, 0.25), (0.60, 0.27)])
+    assert _lean(con) == [(0.40 - 0.25,)]
+    con.close()
+
+
+def test_expiry_with_strikes_on_both_sides_comes_first():
+    con = _con()
+    _smile(con, [(-0.30, 0.40)], [(0.50, 0.25)])
+    _smile(con, [(-0.20, 0.50), (-0.30, 0.46)], [(0.50, 0.25)], expiry=DAY + timedelta(days=44))
+    assert _lean(con)[0][0] == pytest.approx(0.48 - 0.25)
     con.close()
 
 
