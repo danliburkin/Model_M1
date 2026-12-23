@@ -70,16 +70,17 @@ found_close AS (
     JOIN ohlcv AS p ON p.act_symbol = c.price_symbol AND p.date = c.date
     GROUP BY c.act_symbol, c.period_end_date
 ),
-broken_event AS (  -- a split or dividend without its number
-    SELECT act_symbol, ex_date FROM split WHERE to_factor IS NULL OR COALESCE(for_factor, 0) = 0
+bad_event AS (  -- §11: the split table has false dates, so any split row in a window drops the report
+    SELECT act_symbol, ex_date, TRUE AS is_split FROM split
     UNION ALL
-    SELECT act_symbol, ex_date FROM dividend WHERE amount IS NULL
+    SELECT act_symbol, ex_date, FALSE FROM dividend WHERE amount IS NULL
 ),
-broken AS (
-    SELECT DISTINCT w.act_symbol, w.period_end_date
+bad AS (
+    SELECT w.act_symbol, w.period_end_date, BOOL_OR(x.is_split) AS has_split
     FROM span AS w
-    JOIN broken_event AS x
+    JOIN bad_event AS x
       ON x.act_symbol IN (w.act_symbol, 'SPY') AND x.ex_date > w.from_date AND x.ex_date <= w.to_date
+    GROUP BY w.act_symbol, w.period_end_date
 )
 SELECT r.act_symbol, r.period_end_date, r.report_date, r.start_n, r.end_n, a.last_date, e.earlier_date,
        CASE
@@ -90,7 +91,8 @@ SELECT r.act_symbol, r.period_end_date, r.report_date, r.start_n, r.end_n, a.las
            WHEN a.act_symbol IS NULL THEN 'option rows but no last reading'
            WHEN e.act_symbol IS NULL THEN 'no earlier reading'
            WHEN COALESCE(z.priced_sessions, 0) < 40 THEN 'under 40 sessions for size'
-           WHEN COALESCE(f.closes, 0) < 8 OR b.act_symbol IS NOT NULL THEN 'missing close, factor or amount'
+           WHEN b.has_split THEN 'split in a window'
+           WHEN COALESCE(f.closes, 0) < 8 OR b.act_symbol IS NOT NULL THEN 'missing close or amount'
        END AS reason
 FROM report AS r
 LEFT JOIN quoted AS q USING (act_symbol, period_end_date)
@@ -98,4 +100,4 @@ LEFT JOIN last_reading AS a USING (act_symbol, period_end_date)
 LEFT JOIN earlier_reading AS e USING (act_symbol, period_end_date)
 LEFT JOIN size_days AS z USING (act_symbol, period_end_date)
 LEFT JOIN found_close AS f USING (act_symbol, period_end_date)
-LEFT JOIN broken AS b USING (act_symbol, period_end_date);
+LEFT JOIN bad AS b USING (act_symbol, period_end_date);

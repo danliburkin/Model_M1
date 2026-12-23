@@ -98,6 +98,9 @@ def test_count_main_writes_each_reason(tmp_path, monkeypatch):
     miss = _full("MISS", date(2024, 3, 13))
     reports.append(miss)
 
+    split = _full("SPLIT", date(2024, 3, 13))
+    reports.append(split)
+
     zero = _full("ZERO", date(2024, 3, 13))
     reports.append(zero)
 
@@ -135,7 +138,7 @@ def test_count_main_writes_each_reason(tmp_path, monkeypatch):
 
     _write(data / "option_chain_2024-03.csv.gz", "\n".join(options) + "\n")
     _write(data / "ohlcv.csv.gz", "\n".join(prices) + "\n")
-    _write(data / "split.csv.gz", "act_symbol,ex_date,to_factor,for_factor\n")
+    _write(data / "split.csv.gz", "act_symbol,ex_date,to_factor,for_factor\nSPLIT,2024-03-14,20,1\n")
     _write(data / "dividend.csv.gz", "\n".join(dividends) + "\n")
     _write(data / "earnings_calendar.csv.gz", "\n".join(calendar) + "\n")
     _write(data / "eps_history.csv.gz", "\n".join(history) + "\n")
@@ -161,8 +164,9 @@ def test_count_main_writes_each_reason(tmp_path, monkeypatch):
         "option rows but no last reading",
         "no earlier reading",
         "under 40 sessions for size",
-        "missing close, factor or amount",
+        "split in a window",
+        "missing close or amount",
     ):
         assert f"- {reason}: " in text
         assert f"- {reason}: 0" not in text
-    assert "- missing close, factor or amount: 3" in text
+    assert "- missing close or amount: 3" in text

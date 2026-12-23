@@ -5,40 +5,24 @@ WITH span AS (  -- the move window and the score window, for the stock and for S
           UNION ALL
           SELECT act_symbol, start_date, end_date FROM event)
 ),
-factor AS (
-    SELECT act_symbol, ex_date, to_factor / NULLIF(for_factor, 0) AS factor FROM split
-),
-split_part AS (  -- F in §6.5
+paid AS (  -- D in §6.5
     SELECT w.act_symbol, w.from_date, w.to_date,
-           PRODUCT(f.factor) AS factor, COUNT(*) > COUNT(f.factor) AS broken
-    FROM span AS w
-    JOIN factor AS f ON f.act_symbol = w.act_symbol AND f.ex_date > w.from_date AND f.ex_date <= w.to_date
-    GROUP BY w.act_symbol, w.from_date, w.to_date
-),
-paid AS (  -- each dividend with the splits before it
-    SELECT w.act_symbol, w.from_date, w.to_date, d.ex_date, d.amount, COALESCE(PRODUCT(f.factor), 1) AS factor
+           SUM(d.amount) AS amount, COUNT(*) > COUNT(d.amount) AS missing
     FROM span AS w
     JOIN dividend AS d ON d.act_symbol = w.act_symbol AND d.ex_date > w.from_date AND d.ex_date <= w.to_date
-    LEFT JOIN factor AS f ON f.act_symbol = w.act_symbol AND f.ex_date > w.from_date AND f.ex_date <= d.ex_date
-    GROUP BY w.act_symbol, w.from_date, w.to_date, d.ex_date, d.amount
+    GROUP BY w.act_symbol, w.from_date, w.to_date
 ),
-dividend_part AS (  -- D in §6.5
-    SELECT act_symbol, from_date, to_date,
-           SUM(amount * factor) AS amount, COUNT(*) > COUNT(amount) AS broken
-    FROM paid
-    GROUP BY act_symbol, from_date, to_date
-),
-span_return AS (
-    SELECT w.act_symbol, w.from_date, w.to_date,
-           (b.close * COALESCE(s.factor, 1) + COALESCE(d.amount, 0)) / a.close - 1 AS value
+span_return AS (  -- §11: no return across a split row
+    SELECT w.act_symbol, w.from_date, w.to_date, (b.close + COALESCE(d.amount, 0)) / a.close - 1 AS value
     FROM span AS w
     JOIN ohlcv AS a ON a.act_symbol = w.act_symbol AND a.date = w.from_date AND a.close > 0
     JOIN ohlcv AS b ON b.act_symbol = w.act_symbol AND b.date = w.to_date AND b.close > 0
-    LEFT JOIN split_part AS s
-      ON s.act_symbol = w.act_symbol AND s.from_date = w.from_date AND s.to_date = w.to_date
-    LEFT JOIN dividend_part AS d
+    LEFT JOIN paid AS d
       ON d.act_symbol = w.act_symbol AND d.from_date = w.from_date AND d.to_date = w.to_date
-    WHERE NOT COALESCE(s.broken, FALSE) AND NOT COALESCE(d.broken, FALSE)
+    WHERE NOT COALESCE(d.missing, FALSE)
+      AND NOT EXISTS (
+          SELECT 1 FROM split AS x
+          WHERE x.act_symbol = w.act_symbol AND x.ex_date > w.from_date AND x.ex_date <= w.to_date)
 ),
 size AS (  -- §5.3
     SELECT k.act_symbol, k.earlier_date, AVG(p.close * p.volume) AS size

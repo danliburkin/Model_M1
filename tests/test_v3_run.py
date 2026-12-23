@@ -24,14 +24,13 @@ def _con(path=":memory:"):
     return con
 
 
-def test_split_and_later_dividend_in_the_score_window():
+def test_dividend_counts_and_a_split_row_drops_the_report():
     con = _con()
     earlier, last, start, end = (SESSIONS[n] for n in (70, 75, 76, 78))
-    for symbol, first_close, last_close in (("AAA", 100, 49), ("SPY", 100, 98.8)):
+    for symbol, first_close, last_close in (("AAA", 100, 98.5), ("SPY", 100, 98.8)):
         for day in SESSIONS[:77]:
             con.execute("INSERT INTO ohlcv VALUES (?, ?, ?, 1000)", [day, symbol, first_close])
         con.execute("INSERT INTO ohlcv VALUES (?, ?, ?, 1000)", [end, symbol, last_close])
-    con.execute("INSERT INTO split VALUES ('AAA', ?, 2, 1)", [SESSIONS[77]])
     con.execute("INSERT INTO dividend VALUES ('AAA', ?, 0.5)", [end])
     con.executemany("INSERT INTO lean VALUES ('AAA', ?, ?)", [(earlier, 0.02), (last, 0.05)])
     con.execute(
@@ -40,10 +39,14 @@ def test_split_and_later_dividend_in_the_score_window():
         [start, end, earlier, last, start, end],
     )
     con.execute(read_sql("measured.sql"))
-    # AAA: (49 x 2 + 0.5 x 2) / 100 - 1 = -1.0%. SPY: -1.2%.
+    # AAA: (98.5 + 0.5) / 100 - 1 = -1.0%. SPY: -1.2%.
     size, move, change, worse = con.execute("SELECT size, move, change, worse FROM measured").fetchone()
     assert (size, move, worse) == (100_000, 0, 0)
     assert change == pytest.approx(0.03)
+    con.execute("INSERT INTO split VALUES ('AAA', ?, 2, 1)", [SESSIONS[77]])
+    con.execute(read_sql("measured.sql"))
+    assert con.execute("SELECT COUNT(*) FROM measured").fetchone()[0] == 0
+    con.execute("DELETE FROM split")
     con.execute("UPDATE dividend SET amount = NULL")
     con.execute(read_sql("measured.sql"))
     assert con.execute("SELECT COUNT(*) FROM measured").fetchone()[0] == 0

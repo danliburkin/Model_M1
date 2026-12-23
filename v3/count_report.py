@@ -13,7 +13,8 @@ REASONS = (
     "option rows but no last reading",
     "no earlier reading",
     "under 40 sessions for size",
-    "missing close, factor or amount",
+    "split in a window",
+    "missing close or amount",
 )
 QUARTERS = """
     SELECT IF(report_date >= DATE '2026-04-01', '2026-04',
