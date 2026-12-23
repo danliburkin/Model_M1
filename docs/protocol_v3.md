@@ -1,10 +1,10 @@
-# Protocol v3 (draft)
+# Protocol v3
 
-Date: 2026-12-23. Status: **draft**. It is not binding until Dan commits it. No result is computed before that commit.
+Date: 2026-12-23. Status: **binding**, approved by Dan on 2026-12-23. No result is computed before this file is committed.
 
-This draft records the handover of 2026-12-23 and Dan's answers of the same day. Code base at drafting: branch `v2` at `183711e`. The rules in §§0 to 11 and the labels in §13 are the whole protocol. Git keeps the earlier answer tables.
+This protocol records the handover of 2026-12-23 and Dan's answers of the same day. Code base: branch `v2` at `183711e`. The rules in §§0 to 11, the labels in §13, and "Chosen by the builder" are the whole protocol. Git keeps the earlier answer tables.
 
-v2 (`docs/protocol_v2.md`) stays as committed. No v2 study result has been computed. This draft does not amend v2.
+v2 (`docs/protocol_v2.md`) stays as committed. No v2 study result has been computed. This protocol does not amend v2.
 
 ---
 
@@ -23,7 +23,7 @@ v2 (`docs/protocol_v2.md`) stays as committed. No v2 study result has been compu
 4. After the run, write up and stop. Industry counts need their own protocol, whatever the result is.
 
 **Holdout.**
-- Every query, counts included, has `date < '2026-05-01'`.
+- No query reads a row dated 2026-05-01 or later. `option_chain`, `ohlcv`, `earnings_calendar`, `eps_estimate`: `date < '2026-05-01'`. `split`, `dividend`: `ex_date < '2026-05-01'`. `eps_history` has no report date, so only rows with a matching report date before 2026-05-01 are read.
 - A report whose score would use a close on 2026-05-01 or later is dropped.
 - Disclosure: SPY option prices of 2026-12-18 were viewed on 2026-12-23, with no returns computed.
 - Disclosure: on 2026-12-23 the weekly change of the lean was computed for 110 companies, for 2021-10-11 to 2021-10-18 and for 2024-07-08 to 2024-07-15. The standard deviations were 2.3 and 2.5 volatility points. No score was computed.
@@ -37,7 +37,7 @@ v2 (`docs/protocol_v2.md`) stays as committed. No v2 study result has been compu
 
 ## 1. Data
 
-Free DoltHub databases, owner `post-no-preference`. This draft does not download them.
+Free DoltHub databases, owner `post-no-preference`.
 
 | Database | Tables | Used for |
 |---|---|---|
@@ -47,7 +47,7 @@ Free DoltHub databases, owner `post-no-preference`. This draft does not download
 
 The calendar is XNYS, v2's `session` table.
 
-The handover says `option_chain` has about 1,500 companies a day since 2020, mostly Monday, Wednesday and Friday. That is a description of the source, not a count from this draft.
+The handover says `option_chain` has about 1,500 companies a day since 2020, mostly Monday, Wednesday and Friday. That is a description of the source, not a count from this protocol.
 
 **Known data flaws.** Nothing is filled in.
 - `earnings_calendar` has no rows from 2022-01-24 to 2022-01-28.
@@ -57,7 +57,7 @@ The handover says `option_chain` has about 1,500 companies a day since 2020, mos
 
 **Why stored `vol` and `delta` are used.** DoltHub's numbers allow for dividends and early exercise. `v2/bs.py` does not. AT&T, 2021-09-27, strike 27, expiry 2021-10-22, ex-dividend date 2021-10-07: DoltHub has 18.8 on the call and 19.0 on the put; `v2/bs.py` with the trailing yield gives 16.4 and 25.3.
 
-**Not queried in this draft.** No database was cloned for a count or a result.
+**Not queried while this protocol was written.** No database was cloned for a count or a result.
 
 ---
 
@@ -67,8 +67,8 @@ The handover says `option_chain` has about 1,500 companies a day since 2020, mos
 2. **ETFs.** No ETF list is used. A symbol with no row in `eps_history` drops out. SPY is used only as the market.
 3. **Report date.** The one `earnings_calendar` date within 75 calendar days after `period_end_date`. Day 75 counts. The date must be after `period_end_date`. None or several: drop.
 4. **Time of day.** `Before market open` and `After market close` keep those windows. Empty, or any other `when` value, counts as unknown.
-5. **Holidays and weekends.** Drop rows dated on a market holiday or a weekend.
-6. **Window.** Calendar quarters 2020Q1 to 2026Q1, plus April 2026 as a short last quarter if it passes §7. Every query still has `date < '2026-05-01'`.
+5. **Holidays and weekends.** Drop `option_chain` and `ohlcv` rows dated on a market holiday or a weekend. A report date on such a day is kept and follows §6.4.
+6. **Window.** Calendar quarters 2020Q1 to 2026Q1, plus April 2026 as a short last quarter if it passes §7. Every query follows the holdout rule in §0.
 
 ---
 
@@ -101,7 +101,7 @@ For each symbol and date, in this order:
 ## 5. Groups and flags
 
 1. **Quarter.** The calendar quarter of the report date, except April 2026, which §7 keeps separate.
-2. **Who is sorted.** Only reports that have everything, including the score.
+2. **Who is sorted.** Only reports that have everything: one report date, both leans, size, move, and the closes of the stock and SPY at both ends of the score. `reported` and `estimate` aren't needed; a report without them is left out of side report 1 only. If two `period_end_date`s of a symbol match one report date, drop both.
 3. **Size.** Raw close times volume, averaged over the 60 sessions up to the earlier reading. Fewer than 40 sessions: drop.
 4. **Move.** The stock's return minus SPY's return between the two reading dates, using the return in §6.
 5. **Cuts.** `NTILE`, in this order: 3 by size, 3 by move inside each size group, 5 by change inside each cell. Each cut sorts the value ascending, then symbol, then report date.
@@ -157,21 +157,21 @@ A quarter enters only with at least 50 flagged reports and 50 opposite reports. 
 
 Reported beside the result, never used to change it.
 
+Each side gap is one gap per quarter, then the plain average with its 95% Student interval. Side reports 1, 2 and 3 use the quarters of the main test; 1 and 2 also use its flags; a quarter needs at least one report on each side. Side reports 4 and 5 are sorted anew with all rules of §§5 and 7.
+
 1. **Missed estimates.** Miss = `reported < estimate`. Equal is not a miss and is counted separately. Report both miss rates, and the same gap with miss as the outcome.
 2. **Estimate revisions.** Use `consensus` from `eps_estimate` rows whose `period` is `Current Quarter` or `Next Quarter` and whose `period_end_date` is the report's `period_end_date`. The later snapshot is the last row with `date` before the last reading. The earlier snapshot is the last row with `date` at least 28 days before that later snapshot's `date`. Cut, unchanged, or raised: unchanged means the two `consensus` values are equal as stored. If either snapshot is missing, `consensus` is missing, or a split ex-date falls between the two snapshot dates: a fourth group, "no data", only counted. Report the gap inside cut, unchanged, and raised.
 3. **Top 2%.** Inside the quarter, among reports that have everything. Sort by change ascending, then symbol, then report date. Each end is 2% of that count, rounded up. Compare the top end with the bottom end.
-4. **Any event.** "Company" means symbol. Use only symbols with a row in `eps_history`, and only quarters in which `earnings_calendar` has a report of that symbol. The random date is the date of the last reading, and its quarter is the quarter used. A date is eligible when it has a lean, an earlier reading under §4, no `earnings_calendar` report of that symbol within 15 sessions either way, and a score window whose closes are all before 2026-05-01. Draw with one `numpy.random.default_rng(0)`, over quarters ascending, then symbols ascending. Eligible dates are ascending. The score runs from the close of the next session to the close 5 sessions after that next session. The gap uses the same flags and the same quarter rule as the main test, on these dates.
-5. **Last close's own day.** The same gap, with the last reading on the last close's own day, where a reading exists on that day. The earlier reading is still counted from that last reading. Print beside it: "may contain the closing-price error (A2)".
+4. **Any event.** "Company" means symbol. Use only symbols with a row in `eps_history`, and only quarters in which `earnings_calendar` has a report of that symbol. The random date is the date of the last reading, and its quarter is the quarter used. A date is eligible when it has a lean, an earlier reading under §4, no `earnings_calendar` report of that symbol within 15 sessions either way, and a score window whose closes are all before 2026-05-01. Draw with one `numpy.random.default_rng(0)`, over quarters ascending, then symbols ascending. Eligible dates are ascending. The score runs from the close of the next session to the close 5 sessions after that next session. These dates are sorted anew with all rules of §§5 and 7. The 15 sessions on each side of the date must lie between 2020-01-02 and 2026-04-30, because the calendar is read only there.
+5. **Last close's own day.** Take the reports that also have a reading on the last close's own day. Sort them twice: once with that reading as the last one, the earlier reading counted from it, and once with the main readings. Print both gaps. Print beside the first: "may contain the closing-price error (§4.2)".
 
 ---
 
 ## 10. Count gate
 
-Later, on Dan's laptop, counts only. Every count query has `date < '2026-05-01'`.
+Later, on Dan's laptop, counts only. Every count query follows the holdout rule in §0.
 
-The count requires a report date, both leans under §§3 and 4, a change, both score closes, and SPY closes. Expected size in the handover: in a sample of 186 companies (October 2021 and July 2024), about 60% had both readings, about 20,000 reports from 2020 to April 2026. The known gaps in §1 imply about 3% fewer reports than 20,000. Minimum to go on: 15,000. Below 15,000: stop before the run. v2's `SKEW30` would leave about 10,000.
-
-This draft does not run that count.
+The count is the number of reports that have everything in §5.2. Expected size in the handover: in a sample of 186 companies (October 2021 and July 2024), about 60% had both readings, about 20,000 reports from 2020 to April 2026. The known gaps in §1 imply about 3% fewer reports than 20,000. Minimum to go on: 15,000. Below 15,000: stop before the run. v2's `SKEW30` would leave about 10,000.
 
 ---
 
@@ -179,13 +179,13 @@ This draft does not run that count.
 
 **Ledger.** The one run appends one line to `research/ledger.jsonl` with: the protocol commit, the code commit, the data snapshot (Dolt commit of each database, row counts, last dates), every quarterly gap, the average, the interval, the shuffle share, and drop counts by reason.
 
-**Binding.** This file binds only after Dan commits it. v2 is not amended by this draft. After results are seen, the rules do not change.
+**Binding.** This file is binding, approved by Dan on 2026-12-23. v2 is not amended by this protocol. Before any result, a rule changes only by a dated line in this section. After a result is seen, nothing changes.
 
 ---
 
 ## 13. What a result may claim
 
-These labels apply only after this draft is committed and the run is done. The 4-point figure labels the size. It does not start another study.
+These labels apply after the run is done. The 4-point figure labels the size. It does not start another study.
 
 | Result | May claim | May not claim |
 |---|---|---|
@@ -202,7 +202,7 @@ These labels apply only after this draft is committed and the run is done. The 4
 
 ## Chosen by the builder
 
-These are the simplest readings of details the answers left open. They are part of the draft. Dan can change them before the commit.
+These are the simplest readings of details the answers left open. They are part of the protocol.
 
 1. **Copy tie.** If two copied strikes are equally near delta 0.50, sign ignored, the lower strike is the real one.
 2. **Empty product.** No split in the return window means `F = 1`. No dividend means `D = 0`. A split's factor is `to_factor / for_factor`.
@@ -214,8 +214,7 @@ These are the simplest readings of details the answers left open. They are part 
 8. **Any-event draw.** One generator walks quarters ascending, then symbols ascending, and picks one eligible date by its index in the ascending date list.
 9. **Any-event window.** "5 sessions after that" means 5 sessions after the next session, so the window is 5 sessions long.
 10. **Label order.** An interval entirely below zero is labelled "opposite direction" before the "no effect found" label is considered.
-11. **Side report 5 sample.** It uses the same reports as the main test, except that the last reading is the lean on the last close's own day when that lean exists.
-12. **Any-event gap.** The any-event dates are grouped, flagged, and averaged with the same quarter rule as the main test.
+11. **Any-event gap.** The any-event dates are sorted anew with all rules of §§5 and 7.
 
 No two remaining rules were found to contradict each other.
 
