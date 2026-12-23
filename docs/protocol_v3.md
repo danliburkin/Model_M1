@@ -181,6 +181,8 @@ The count is the number of reports that have everything in §5.2. Expected size 
 
 **Binding.** This file is binding, approved by Dan on 2026-12-23. v2 is not amended by this protocol. Before any result, a rule changes only by a dated line in this section. After a result is seen, nothing changes.
 
+- 2026-12-23, disclosure, no rule change. Earlier looks at dates from 2026-05-01 on that §0 does not list: (1) 2026-05-24: a few AAPL option prices of May 2026, in `api_report.md` on `main`. (2) 2026-11-06 to 2026-11-08: index prices, volatility and credit spreads to 2026-11-05, and NVDA stock and option prices to 2026-11-06. Claude tested whether options moved before the falls and found no sign of it. Credit spreads and Treasury yields had moved first. (3) 2026-11-16: live quote pages, and the date of a KLAC split in June 2026. (4) 2026-12-22: last listing dates in Tiingo's public list. (5) 2026-12-23: web pages with index returns to late May 2026 and 2026 shares of companies beating estimates. The v3 sample ends on 2026-04-30, so none of these dates is in it.
+
 ---
 
 ## 13. What a result may claim

@@ -19,3 +19,5 @@ git add docs/v3/COUNT.md && git commit -m "Owner: v3 count" && git push
 ```
 
 The count writes `docs/v3/COUNT.md`. It does not compute a score return.
+
+The export prints one line per file. If it stops, start it again: finished files are kept.

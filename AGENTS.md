@@ -1,5 +1,7 @@
 # AGENTS.md: how to work in this repository (v2)
 
+On branch `v3` the rules are `docs/protocol_v3.md` and the commands are in `docs/v3/RUNBOOK.md`. The v2 plan, state and loop prompt are only history here. The code rules below still apply.
+
 Read first: `docs/v2/STATE.md`, then `docs/v2/PLAN.md`. Spec: `docs/v2/BUILD.md`. Binding rules: `docs/protocol_v2.md`.
 
 ## Commands
