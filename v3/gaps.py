@@ -9,12 +9,14 @@ MIN_SIDE = 50
 SHUFFLES = 10_000
 QUARTER_SQL = """
     SELECT quarter,
+           NULLIF(COUNT(*) FILTER (WHERE flagged IS NULL), 0) AS reports,
            COUNT(*) FILTER (WHERE flagged) AS flagged,
            COUNT(*) FILTER (WHERE NOT flagged) AS opposite,
            AVG(outcome) FILTER (WHERE flagged) AS flagged_share,
            AVG(outcome) FILTER (WHERE NOT flagged) AS opposite_share
-    FROM gap_row
-    WHERE name = ?
+    FROM (SELECT quarter, flagged, outcome FROM gap_row WHERE name = $1
+          UNION ALL
+          SELECT quarter, NULL, NULL FROM sorted WHERE study = $1)  -- also quarters without a kept cell
     GROUP BY quarter
     ORDER BY quarter
 """
@@ -29,10 +31,10 @@ CELL_SQL = """
 def quarter_gaps(con, name: str, min_side: int, quarters: list | None = None) -> dict:
     """Gaps of the quarters that enter, and the quarters left out with their counts."""
     entered, left_out = [], []
-    for quarter, flagged, opposite, flagged_share, opposite_share in con.execute(QUARTER_SQL, [name]).fetchall():
+    for quarter, reports, flagged, opposite, flagged_share, opposite_share in con.execute(QUARTER_SQL, [name]).fetchall():
         if quarters is not None and quarter not in quarters:
             continue
-        row = {"quarter": quarter, "flagged": flagged, "opposite": opposite}
+        row = {"quarter": quarter, "reports": reports, "flagged": flagged, "opposite": opposite}
         if min(flagged, opposite) < min_side:
             left_out.append(row)
             continue

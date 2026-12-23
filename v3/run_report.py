@@ -55,15 +55,15 @@ def write_result(path, record: dict) -> None:
         f"- Mean of all shuffles: {points(shuffles['mean'])}",
         f"- {PUBLISHED}", "",
         "## Quarters", "",
-        "| Quarter | Flagged | Opposite | Flagged worse | Opposite worse | Gap |", "|---|---|---|---|---|---|",
+        "| Quarter | Reports | Flagged | Opposite | Flagged worse | Opposite worse | Gap |", "|---|---|---|---|---|---|---|",
     ]
     lines += [
-        f"| {quarter_name(row['quarter'])} | {row['flagged']} | {row['opposite']} "
+        f"| {quarter_name(row['quarter'])} | {row['reports']} | {row['flagged']} | {row['opposite']} "
         f"| {100 * row['flagged_share']:.1f}% | {100 * row['opposite_share']:.1f}% | {points(row['gap'])} |"
         for row in main["quarters"]
     ]
     lines += [
-        f"| {quarter_name(row['quarter'])}: left out | {row['flagged']} | {row['opposite']} | | | |"
+        f"| {quarter_name(row['quarter'])}: left out | {row['reports']} | {row['flagged']} | {row['opposite']} | | | |"
         for row in main["left_out"]
     ]
     lines += [
@@ -71,7 +71,13 @@ def write_result(path, record: dict) -> None:
         "| Report | Quarters | Left out | Flagged | Opposite | Flagged share | Opposite share | Average gap |",
         "|---|---|---|---|---|---|---|---|",
     ]
-    lines += [side_line(name, gap) for name, gap in results["side"].items()]
+    lines += [side_line(name, gap) for name, gap in results["side"].items()] + [""]
+    lines += [
+        f"- {name}, left out: " + ", ".join(
+            f"{quarter_name(row['quarter'])} ({row['flagged']} flagged, {row['opposite']} opposite)" for row in gap["left_out"]
+        )
+        for name, gap in results["side"].items() if gap["left_out"]
+    ]
     lines += ["", "## Counts", ""] + [f"- {name}: {rows}" for name, rows in record["drop_counts"].items()]
     lines += ["", "## Inputs", "", f"- Protocol commit: {record['protocol_commit']}", f"- Code commit: {record['code_commit']}"]
     lines += [f"- Dolt {name}: {commit}" for name, commit in record["dolt_commits"].items()]

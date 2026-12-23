@@ -83,7 +83,9 @@ def test_gap_and_shuffles(monkeypatch, effect):
 def test_cells_under_25_reports_are_left_out():
     con = _con()
     _measured(con, 216, True)
-    assert con.execute("SELECT COUNT(*) FROM flag").fetchone()[0] == 0
+    main = gaps.quarter_gaps(con, "main", gaps.MIN_SIDE)
+    assert main["quarters"] == []
+    assert [(row["reports"], row["flagged"], row["opposite"]) for row in main["left_out"]] == [(216, 0, 0), (216, 0, 0)]
 
 
 def test_label_order():

@@ -98,6 +98,9 @@ def test_count_main_writes_each_reason(tmp_path, monkeypatch):
     miss = _full("MISS", date(2024, 3, 13))
     reports.append(miss)
 
+    zero = _full("ZERO", date(2024, 3, 13))
+    reports.append(zero)
+
     div = _full("DIV", date(2024, 3, 13))
     reports.append(div)
 
@@ -122,6 +125,8 @@ def test_count_main_writes_each_reason(tmp_path, monkeypatch):
         for row in _prices(symbol, start, end):
             if symbol == "MISS" and row.startswith(str(item["report"] + timedelta(days=1))):
                 continue
+            if symbol == "ZERO" and row.startswith(str(item["report"] + timedelta(days=1))):
+                row = row.replace(",10,", ",0,")
             prices.append(row)
             seen_prices.add(row)
     for row in _prices("SPY", date(2023, 10, 2), date(2026, 4, 30)):
@@ -160,4 +165,4 @@ def test_count_main_writes_each_reason(tmp_path, monkeypatch):
     ):
         assert f"- {reason}: " in text
         assert f"- {reason}: 0" not in text
-    assert "- missing close, factor or amount: 2" in text
+    assert "- missing close, factor or amount: 3" in text

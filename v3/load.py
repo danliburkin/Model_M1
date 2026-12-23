@@ -9,7 +9,7 @@ from v2 import db
 from v3 import config
 
 TABLES = (
-    ("ohlcv", "ohlcv.csv.gz", "date, act_symbol, close, volume"),
+    ("ohlcv", "ohlcv.csv.gz", "date, act_symbol, IF(close > 0, close, NULL), volume"),
     ("split", "split.csv.gz", "act_symbol, ex_date, to_factor, for_factor"),
     ("dividend", "dividend.csv.gz", "act_symbol, ex_date, amount"),
     ("earnings_calendar", "earnings_calendar.csv.gz", 'act_symbol, date, "when"'),
