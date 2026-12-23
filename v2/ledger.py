@@ -18,9 +18,9 @@ _HASH = re.compile(r"^[0-9a-f]{40}$")
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-def protocol_commit() -> str:
-    """Full hash of the last commit that changed docs/protocol_v2.md."""
-    return _git("log", "-1", "--format=%H", "--", "docs/protocol_v2.md")
+def protocol_commit(path: str = "docs/protocol_v2.md") -> str:
+    """Full hash of the last commit that changed the protocol file."""
+    return _git("log", "-1", "--format=%H", "--", path)
 
 
 def code_commit() -> str:

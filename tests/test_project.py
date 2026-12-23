@@ -29,7 +29,7 @@ def test_pyproject_declares_the_v2_stack() -> None:
     assert project["requires-python"] == ">=3.11"
     assert project["dependencies"] == APPROVED_DEPENDENCIES
     assert project["optional-dependencies"]["dev"] == ["pytest"]
-    assert data["tool"]["setuptools"]["packages"] == ["v2", "app", "research"]
+    assert data["tool"]["setuptools"]["packages"] == ["v2", "v3", "app", "research"]
     pytest_options = data["tool"]["pytest"]["ini_options"]
     assert pytest_options["testpaths"] == ["tests"]
     assert pytest_options["pythonpath"] == ["."]

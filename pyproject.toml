@@ -30,7 +30,7 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["v2", "app", "research"]
+packages = ["v2", "v3", "app", "research"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
