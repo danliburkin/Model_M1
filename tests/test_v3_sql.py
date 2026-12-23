@@ -152,19 +152,16 @@ def test_saturday_report_window():
 
 
 def test_day_75_counts_and_day_76_does_not():
-    con = _con()
-    period_end = date(2024, 1, 2)
+    con = _report_db()
+    period_end = date(2024, 3, 25)
     con.execute("INSERT INTO eps_history VALUES ('AAA', ?, 1, 1)", [period_end])
     con.execute(
         "INSERT INTO earnings_calendar VALUES ('AAA', ?, 'After market close')",
         [period_end + timedelta(days=75)],
     )
-    rows = con.execute(read_sql("report_match.sql")).fetchall()
-    assert len(rows) == 1
-    con.execute("DELETE FROM earnings_calendar")
-    con.execute(
-        "INSERT INTO earnings_calendar VALUES ('AAA', ?, 'After market close')",
-        [period_end + timedelta(days=76)],
-    )
-    assert con.execute(read_sql("report_match.sql")).fetchall() == []
+    con.execute(read_sql("report_state.sql"))
+    assert con.execute("SELECT COUNT(*) FROM report_state").fetchone()[0] == 1
+    con.execute("UPDATE earnings_calendar SET date = date + 1")
+    con.execute(read_sql("report_state.sql"))
+    assert con.execute("SELECT COUNT(*) FROM report_state").fetchone()[0] == 0
     con.close()

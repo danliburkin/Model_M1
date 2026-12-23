@@ -18,13 +18,18 @@ report AS (  -- §6: first and last session of the score
                OR (date = report_date AND report_when = 'Before market open')) AS end_n
     FROM matched
 ),
-last_reading AS (  -- §4.2
-    SELECT r.act_symbol, r.period_end_date,
-           COUNT(o.date) AS days_with_rows, MAX(l.date) AS last_date
+quoted AS (  -- any option row on the two reading days
+    SELECT r.act_symbol, r.period_end_date
     FROM report AS r
     JOIN session AS s ON s.n BETWEEN r.start_n - 2 AND r.start_n - 1
-    LEFT JOIN option_day AS o ON o.act_symbol = r.act_symbol AND o.date = s.date
-    LEFT JOIN lean AS l ON l.act_symbol = r.act_symbol AND l.date = s.date
+    JOIN option_day AS o ON o.act_symbol = r.act_symbol AND o.date = s.date
+    GROUP BY r.act_symbol, r.period_end_date
+),
+last_reading AS (  -- §4.2
+    SELECT r.act_symbol, r.period_end_date, MAX(l.date) AS last_date
+    FROM report AS r
+    JOIN session AS s ON s.n BETWEEN r.start_n - 2 AND r.start_n - 1
+    JOIN lean AS l ON l.act_symbol = r.act_symbol AND l.date = s.date
     GROUP BY r.act_symbol, r.period_end_date
 ),
 earlier_reading AS (  -- §4.3
@@ -37,61 +42,60 @@ earlier_reading AS (  -- §4.3
         PARTITION BY a.act_symbol, a.period_end_date
         ORDER BY ABS(date_diff('day', l.date, a.last_date) - 7), l.date) = 1
 ),
-price AS (
-    SELECT p.act_symbol, p.date, s.n, p.volume
-    FROM ohlcv AS p
-    JOIN session AS s ON s.date = p.date
-    WHERE p.close IS NOT NULL
-      AND (p.act_symbol = 'SPY' OR p.act_symbol IN (SELECT act_symbol FROM option_day))
-),
 size_days AS (  -- §5.3
-    SELECT e.act_symbol, e.period_end_date, COUNT(p.volume) AS priced_sessions
+    SELECT e.act_symbol, e.period_end_date, COUNT(p.close * p.volume) AS priced_sessions
     FROM earlier_reading AS e
-    JOIN session AS s ON s.date = e.earlier_date
-    JOIN price AS p ON p.act_symbol = e.act_symbol AND p.n BETWEEN s.n - 59 AND s.n
+    JOIN session AS last ON last.date = e.earlier_date
+    JOIN session AS s ON s.n BETWEEN last.n - 59 AND last.n
+    JOIN ohlcv AS p ON p.act_symbol = e.act_symbol AND p.date = s.date
     GROUP BY e.act_symbol, e.period_end_date
 ),
 span AS (  -- the move window and the score window
     SELECT act_symbol, period_end_date, earlier_date AS from_date, last_date AS to_date
     FROM earlier_reading
     UNION ALL
-    SELECT r.act_symbol, r.period_end_date, f.date, t.date
-    FROM report AS r
-    JOIN session AS f ON f.n = r.start_n
-    JOIN session AS t ON t.n = r.end_n
+    SELECT e.act_symbol, e.period_end_date, a.date, b.date
+    FROM earlier_reading AS e
+    JOIN report AS r ON r.act_symbol = e.act_symbol AND r.period_end_date = e.period_end_date
+    JOIN session AS a ON a.n = r.start_n
+    JOIN session AS b ON b.n = r.end_n
+),
+needed_close AS (  -- the stock and SPY at both ends of both windows: 8 closes
+    SELECT act_symbol, period_end_date, price_symbol, UNNEST([from_date, to_date]) AS date
+    FROM (SELECT *, UNNEST([act_symbol, 'SPY']) AS price_symbol FROM span)
+),
+found_close AS (
+    SELECT c.act_symbol, c.period_end_date, COUNT(p.close) AS closes
+    FROM needed_close AS c
+    JOIN ohlcv AS p ON p.act_symbol = c.price_symbol AND p.date = c.date
+    GROUP BY c.act_symbol, c.period_end_date
 ),
 broken_event AS (  -- a split or dividend without its number
     SELECT act_symbol, ex_date FROM split WHERE to_factor IS NULL OR COALESCE(for_factor, 0) = 0
     UNION ALL
     SELECT act_symbol, ex_date FROM dividend WHERE amount IS NULL
 ),
-ready AS (  -- both windows have all closes and no broken event
-    SELECT w.act_symbol, w.period_end_date
+broken AS (
+    SELECT DISTINCT w.act_symbol, w.period_end_date
     FROM span AS w
-    JOIN price AS a ON a.act_symbol = w.act_symbol AND a.date = w.from_date
-    JOIN price AS b ON b.act_symbol = w.act_symbol AND b.date = w.to_date
-    JOIN price AS c ON c.act_symbol = 'SPY' AND c.date = w.from_date
-    JOIN price AS d ON d.act_symbol = 'SPY' AND d.date = w.to_date
-    WHERE NOT EXISTS (
-        SELECT 1 FROM broken_event AS x
-        WHERE x.act_symbol IN (w.act_symbol, 'SPY')
-          AND x.ex_date > w.from_date AND x.ex_date <= w.to_date)
-    GROUP BY w.act_symbol, w.period_end_date
-    HAVING COUNT(*) = 2
+    JOIN broken_event AS x
+      ON x.act_symbol IN (w.act_symbol, 'SPY') AND x.ex_date > w.from_date AND x.ex_date <= w.to_date
 )
 SELECT r.act_symbol, r.period_end_date, r.report_date, r.start_n, r.end_n, a.last_date, e.earlier_date,
        CASE
            WHEN r.calendar_dates > 1 THEN 'several calendar dates'
            WHEN r.period_ends > 1 THEN 'two period ends on one report date'
            WHEN r.start_n IS NULL OR r.end_n IS NULL THEN 'score window reaches 2026-05-01'
-           WHEN COALESCE(a.days_with_rows, 0) = 0 THEN 'no option rows on the two reading days'
-           WHEN a.last_date IS NULL THEN 'option rows but no last reading'
-           WHEN e.earlier_date IS NULL THEN 'no earlier reading'
+           WHEN q.act_symbol IS NULL THEN 'no option rows on the two reading days'
+           WHEN a.act_symbol IS NULL THEN 'option rows but no last reading'
+           WHEN e.act_symbol IS NULL THEN 'no earlier reading'
            WHEN COALESCE(z.priced_sessions, 0) < 40 THEN 'under 40 sessions for size'
-           WHEN g.act_symbol IS NULL THEN 'missing close, factor or amount'
+           WHEN COALESCE(f.closes, 0) < 8 OR b.act_symbol IS NOT NULL THEN 'missing close, factor or amount'
        END AS reason
 FROM report AS r
+LEFT JOIN quoted AS q USING (act_symbol, period_end_date)
 LEFT JOIN last_reading AS a USING (act_symbol, period_end_date)
 LEFT JOIN earlier_reading AS e USING (act_symbol, period_end_date)
 LEFT JOIN size_days AS z USING (act_symbol, period_end_date)
-LEFT JOIN ready AS g USING (act_symbol, period_end_date);
+LEFT JOIN found_close AS f USING (act_symbol, period_end_date)
+LEFT JOIN broken AS b USING (act_symbol, period_end_date);

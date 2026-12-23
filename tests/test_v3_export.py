@@ -1,4 +1,4 @@
-"""A second export keeps finished files, and a changed commit stops it."""
+"""Export queries stop before the holdout, finished files are kept, a changed commit stops the export."""
 
 import os
 import stat
@@ -57,3 +57,11 @@ def test_second_export_keeps_files_and_changed_commit_stops(tmp_path, monkeypatc
             export.main()
     finally:
         os.environ["PATH"] = old_path
+
+
+def test_export_queries_stop_before_holdout():
+    for name in ("option_month.sql", "ohlcv.sql", "earnings_calendar.sql", "eps_estimate.sql"):
+        assert "AND date < '2026-05-01'" in export.read_sql(name)
+    for name in ("split.sql", "dividend.sql"):
+        assert "AND ex_date < '2026-05-01'" in export.read_sql(name)
+    assert "AND c.date < '2026-05-01'" in export.read_sql("eps_history.sql")

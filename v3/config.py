@@ -8,6 +8,8 @@ DATA_DIR = ROOT / "data" / "v3"
 DB_PATH = ROOT / "data" / "v3.duckdb"
 SQL_DIR = ROOT / "v3" / "sql"
 COUNT_PATH = ROOT / "docs" / "v3" / "COUNT.md"
+RESULT_PATH = ROOT / "docs" / "v3" / "RESULT.md"
+LEDGER_PATH = ROOT / "research" / "ledger.jsonl"
 DOLT_ROOT = Path.home() / "Projects" / "M1" / "dolt"
 
 LAST_DATE = date(2026, 4, 30)

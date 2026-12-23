@@ -13,7 +13,7 @@ from v3.export import month_sql, month_starts, read_sql
 
 
 def build(con) -> None:
-    con.execute("SET memory_limit = '2GB'")
+    con.execute("SET memory_limit = '1GB'")
     con.execute("CREATE OR REPLACE TABLE session (n INTEGER, date DATE)")
     sessions = sessions_covering(config.SESSION_START, config.LAST_DATE)
     con.executemany("INSERT INTO session VALUES (?, ?)", list(enumerate(sessions)))
